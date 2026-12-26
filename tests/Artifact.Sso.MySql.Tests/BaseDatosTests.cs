@@ -32,7 +32,7 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
     [Fact]
     public void Scripts_se_aplican_en_orden_y_una_sola_vez()
     {
-        Assert.Equal(["001", "002", "003", "004"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
+        Assert.Equal(["001", "002", "003", "004", "005", "006"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
         Assert.Empty(new DataBaseInitializer(bd.Cadena).Aplicar());
     }
 
@@ -123,6 +123,69 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         leido = await Leer();
         Assert.Equal(0, leido.IntentosFallidos);
         Assert.Equal(hasta, leido.BloqueadoHasta!.Value, TimeSpan.FromMilliseconds(1));
+    }
+
+    [Fact]
+    public async Task Paso_TOTP_y_codigo_de_recuperacion_se_consumen_una_sola_vez_en_paralelo()
+    {
+        var usuario = await GuardarAsync(Nuevo());
+        await using (var db = bd.CrearContexto())
+        {
+            var repo = new SeguridadRepository(db);
+            await repo.ReemplazarCodigosAsync(usuario.Guid, ["a", "b"]);
+            await repo.GuardarAsync();
+        }
+        async Task<int> ExitosAsync(Func<SeguridadRepository, Task<bool>> accion) => (await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        {
+            await using var db = bd.CrearContexto();
+            return await accion(new SeguridadRepository(db));
+        }))).Count(x => x);
+
+        Assert.Equal(1, await ExitosAsync(r => r.ConsumirPasoTotpAsync(usuario.Guid, 100)));
+        Assert.Equal(0, await ExitosAsync(r => r.ConsumirPasoTotpAsync(usuario.Guid, 99)));
+        Assert.Equal(1, await ExitosAsync(r => r.ConsumirCodigoRecuperacionAsync(usuario.Guid, "a")));
+        await using var final = bd.CrearContexto();
+        Assert.Equal(1, await new SeguridadRepository(final).CodigosDisponiblesAsync(usuario.Guid));
+    }
+
+    [Fact]
+    public async Task Origen_conocido_por_dispositivo_o_red_y_cierre_de_sesiones()
+    {
+        var usuario = await GuardarAsync(Nuevo());
+        await using var db = bd.CrearContexto();
+        var repo = new SeguridadRepository(db);
+        var dispositivo = Guid.NewGuid();
+        Assert.Equal((false, false), await repo.ComprobarOrigenAsync(usuario.Guid, dispositivo, "10.0.0.0/24"));
+
+        SesionUsuario Sesion() => new()
+        {
+            UsuarioGuid = usuario.Guid, Tipo = TipoSesion.Web, DispositivoId = dispositivo, Red = "10.0.0.0/24",
+            FechaCreado = DateTime.UtcNow, UltimoUso = DateTime.UtcNow, Expira = DateTime.UtcNow.AddHours(1)
+        };
+        var (una, otra) = (Sesion(), Sesion());
+        repo.Agregar(una);
+        repo.Agregar(otra);
+        await repo.GuardarAsync();
+        Assert.Equal((true, true), await repo.ComprobarOrigenAsync(usuario.Guid, dispositivo, "10.9.9.0/24"));
+        Assert.Equal((true, true), await repo.ComprobarOrigenAsync(usuario.Guid, null, "10.0.0.0/24"));
+        Assert.Equal((true, false), await repo.ComprobarOrigenAsync(usuario.Guid, null, null));
+
+        Assert.False(await repo.CerrarSesionAsync(una.Guid, Guid.NewGuid())); // Otro usuario no puede cerrarla.
+        Assert.Equal(1, await repo.CerrarSesionesAsync(usuario.Guid, excepto: una.Guid));
+        Assert.Equal(una.Guid, Assert.Single(await repo.SesionesActivasAsync(usuario.Guid)).Guid);
+    }
+
+    [Fact]
+    public async Task EnExclusiva_no_solapa_instancias()
+    {
+        int dentro = 0, maximo = 0;
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => new DataBaseInitializer(bd.Cadena).EnExclusivaAsync(async () =>
+        {
+            maximo = Math.Max(maximo, Interlocked.Increment(ref dentro));
+            await Task.Delay(50);
+            Interlocked.Decrement(ref dentro);
+        })));
+        Assert.Equal(1, maximo);
     }
 
     [Fact]

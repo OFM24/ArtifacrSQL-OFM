@@ -57,6 +57,21 @@ public class ReglasTests
         Assert.False(servicio.Verificar(a, "otra-clave-larga"));
     }
 
+    [Theory] // Vectores del RFC 6238, con los 6 últimos dígitos.
+    [InlineData(59, "287082")]
+    [InlineData(1111111109, "081804")]
+    [InlineData(1234567890, "005924")]
+    [InlineData(20000000000, "353130")]
+    public void Totp_cumple_el_RFC_6238(long segundos, string codigo)
+    {
+        var secreto = System.Text.Encoding.ASCII.GetBytes("12345678901234567890");
+        var momento = DateTimeOffset.FromUnixTimeSeconds(segundos);
+        Assert.Equal(codigo, Totp.Codigo(secreto, Totp.Paso(momento)));
+        Assert.Equal(Totp.Paso(momento), Totp.Validar(secreto, codigo, momento.AddSeconds(30)));
+        Assert.Null(Totp.Validar(secreto, codigo, momento.AddSeconds(90)));
+        Assert.Equal("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", Totp.Base32(secreto));
+    }
+
     [Fact]
     public void ApiSecret_solo_conserva_el_hash()
     {

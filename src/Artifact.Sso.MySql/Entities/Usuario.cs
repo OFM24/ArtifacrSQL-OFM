@@ -31,6 +31,16 @@ public class Usuario : IFechable
     /// <summary>Cambia para invalidar las sesiones y los refresh tokens emitidos.</summary>
     public Guid SecurityStamp { get; set; } = Guid.NewGuid();
 
+    /// <summary>Secreto TOTP cifrado por la aplicación.</summary>
+    public string? TotpSecreto { get; set; }
+
+    /// <summary>Nulo mientras el usuario no confirme el primer código.</summary>
+    public DateTime? TotpActivadoEn { get; set; }
+
+    /// <summary>Último paso TOTP aceptado: impide usar dos veces el mismo código.</summary>
+    public long? TotpUltimoPaso { get; set; }
+    public bool MfaActivo => TotpActivadoEn is not null;
+
     public DateTime FechaCreado { get; set; }
     public DateTime FechaModificado { get; set; }
 
@@ -67,5 +77,10 @@ public enum ResultadoAcceso
     BloqueoTemporal = 3,
     NoVerificado = 4,
     PasswordNoVigente = 5,
-    ObjetoDeshabilitado = 6
+    ObjetoDeshabilitado = 6,
+    MfaRequerido = 7,
+    MfaInvalido = 8,
+
+    /// <summary>El rol exige un segundo factor y el usuario aún no lo ha configurado.</summary>
+    MfaPorActivar = 9
 }

@@ -31,6 +31,7 @@ public static class ServiceExtensions
         services.AddHealthChecks().AddDbContextCheck<SsoDbContext>("sso-mysql");
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
         services.AddScoped<IObjetoRepository, ObjetoRepository>();
+        services.AddScoped<ISeguridadRepository, SeguridadRepository>();
         services.AddSingleton<PasswordService>();
         services.AddSingleton(new DataBaseInitializer(cadena));
         return services;
