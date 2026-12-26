@@ -1,0 +1,65 @@
+using Artifact.Sso.MySql.Context;
+using Artifact.Sso.MySql.Entities;
+using Artifact.Sso.MySql.Security;
+using Microsoft.EntityFrameworkCore;
+
+namespace Artifact.Sso.MySql.Repositories;
+
+public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
+{
+    private IQueryable<Usuario> Completos => db.Usuarios.Include(u => u.Objeto).Include(u => u.Rol);
+
+    public Task<Usuario?> ObtenerAsync(Guid guid, CancellationToken ct = default) =>
+        Completos.SingleOrDefaultAsync(u => u.Guid == guid, ct);
+
+    public Task<Usuario?> BuscarPorLoginAsync(string identificador, CancellationToken ct = default)
+    {
+        var valor = identificador.Trim();
+        // El nombre de usuario no admite '@', así que ambos espacios de nombres no se solapan.
+        return valor.Contains('@')
+            ? Completos.SingleOrDefaultAsync(u => u.Email == valor, ct)
+            : Completos.SingleOrDefaultAsync(u => u.NombreUsuario == valor, ct);
+    }
+
+    public Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, CancellationToken ct = default)
+    {
+        var hash = ApiSecretService.Hash(apiSecret);
+        var ahora = DateTime.UtcNow;
+        return Completos.SingleOrDefaultAsync(u => u.ApiSecretHash == hash && u.ApiSecretExpira > ahora, ct);
+    }
+
+    public Task<bool> ExisteAsync(string nombreUsuario, string email, CancellationToken ct = default) =>
+        db.Usuarios.AnyAsync(u => u.NombreUsuario == nombreUsuario || u.Email == email, ct);
+
+    public Task<bool> HayAdministradorAsync(CancellationToken ct = default) =>
+        db.Usuarios.AnyAsync(u => u.RolId == Rol.AdminId, ct);
+
+    public async Task<IReadOnlyList<string>> UltimosPasswordHashAsync(Guid guid, int cantidad, CancellationToken ct = default) =>
+        await db.HistoricoPasswords.Where(h => h.UsuarioGuid == guid)
+            .OrderByDescending(h => h.Id).Take(cantidad).Select(h => h.PasswordHash).ToListAsync(ct);
+
+    public async Task RegistrarFalloAsync(Guid guid, int maximo, DateTime bloqueadoHastaUtc, CancellationToken ct = default)
+    {
+        // Dos sentencias a propósito: MySQL evalúa los SET de izquierda a derecha.
+        await db.Usuarios.Where(u => u.Guid == guid)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.IntentosFallidos, u => u.IntentosFallidos + 1), ct);
+        await db.Usuarios.Where(u => u.Guid == guid && u.IntentosFallidos >= maximo)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.BloqueadoHasta, bloqueadoHastaUtc)
+                .SetProperty(u => u.IntentosFallidos, 0), ct);
+    }
+
+    public void Agregar(Usuario usuario) => db.Usuarios.Add(usuario);
+
+    public void AgregarHistorico(Usuario usuario) => db.HistoricoPasswords.Add(new HistoricoPassword
+    {
+        UsuarioGuid = usuario.Guid, PasswordHash = usuario.PasswordHash, FechaCreado = DateTime.UtcNow
+    });
+
+    public void Auditar(Guid? usuarioGuid, ResultadoAcceso resultado, string? ip) => db.AuditoriaLogins.Add(new AuditoriaLogin
+    {
+        UsuarioGuid = usuarioGuid, Resultado = resultado, Ip = ip, Fecha = DateTime.UtcNow
+    });
+
+    public Task GuardarAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+}

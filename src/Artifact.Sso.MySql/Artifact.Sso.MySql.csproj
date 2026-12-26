@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Artifact.Sso.MySql</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Modelo de dominio y acceso a datos MySQL del SSO.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="dbup-mysql" Version="6.1.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.23" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="9.0.23" />
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="9.0.23" />
+    <!-- Fijados para sustituir versiones transitivas con vulnerabilidades conocidas. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="MySqlConnector" Version="2.6.2" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
+    <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Migrations\Scripts\*.sql" />
+  </ItemGroup>
+</Project>
