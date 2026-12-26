@@ -1,0 +1,97 @@
+using Artifact.Sso.MySql.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace Artifact.Sso.MySql.Context;
+
+/// <summary>El esquema lo crean los scripts de Migrations/Scripts, no las migraciones de EF.</summary>
+public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(options)
+{
+    public DbSet<Objeto> Objetos => Set<Objeto>();
+    public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<Rol> Roles => Set<Rol>();
+    public DbSet<HistoricoPassword> HistoricoPasswords => Set<HistoricoPassword>();
+    public DbSet<AuditoriaLogin> AuditoriaLogins => Set<AuditoriaLogin>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder builder) =>
+        builder.Properties<DateTime>().HaveConversion<UtcConverter>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        model.Entity<Rol>(e =>
+        {
+            e.ToTable("roles");
+            e.Property(x => x.Nombre).HasMaxLength(50);
+            e.Property(x => x.Descripcion).HasMaxLength(255);
+            e.HasIndex(x => x.Nombre).IsUnique();
+        });
+
+        model.Entity<Objeto>(e =>
+        {
+            e.ToTable("objetos");
+            e.HasKey(x => x.Id);
+            e.HasAlternateKey(x => x.Guid);
+            e.Property(x => x.Empresa).HasMaxLength(150);
+            e.Property(x => x.Sistema).HasMaxLength(100);
+            e.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerGuid).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        model.Entity<Usuario>(e =>
+        {
+            e.ToTable("usuarios");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.NombreUsuario).HasMaxLength(64);
+            e.Property(x => x.Email).HasMaxLength(254);
+            e.Property(x => x.PasswordHash).HasMaxLength(255);
+            e.Property(x => x.ApiSecretHash).HasMaxLength(64);
+            e.Property(x => x.SecurityStamp).IsConcurrencyToken();
+            e.HasIndex(x => x.NombreUsuario).IsUnique();
+            e.HasIndex(x => x.Email).IsUnique();
+            e.HasIndex(x => x.ApiSecretHash).IsUnique();
+            e.HasOne(x => x.Objeto).WithOne().HasForeignKey<Usuario>(x => x.ObjectId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Rol).WithMany().HasForeignKey(x => x.RolId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<HistoricoPassword>(e =>
+        {
+            e.ToTable("historico_passwords");
+            e.Property(x => x.PasswordHash).HasMaxLength(255);
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<AuditoriaLogin>(e =>
+        {
+            e.ToTable("auditoria_login");
+            e.Property(x => x.Ip).HasMaxLength(45);
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.SetNull);
+        });
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ActualizarFechas();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
+    {
+        ActualizarFechas();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+    }
+
+    private void ActualizarFechas()
+    {
+        var ahora = DateTime.UtcNow;
+        foreach (var entrada in ChangeTracker.Entries<IFechable>())
+        {
+            if (entrada.State == EntityState.Added) entrada.Entity.FechaCreado = ahora;
+            if (entrada.State is EntityState.Added or EntityState.Modified) entrada.Entity.FechaModificado = ahora;
+        }
+    }
+
+    /// <summary>MySQL no guarda la zona horaria: se escribe en UTC y se marca como UTC al leer.</summary>
+    private sealed class UtcConverter() : ValueConverter<DateTime, DateTime>(
+        v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
+        v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+}

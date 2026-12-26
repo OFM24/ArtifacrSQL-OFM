@@ -1,0 +1,141 @@
+using Artifact.Sso.MySql.Entities;
+using Artifact.Sso.MySql.Migrations;
+using Artifact.Sso.MySql.Repositories;
+using Artifact.Sso.MySql.Security;
+using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
+
+namespace Artifact.Sso.MySql.Tests;
+
+public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
+{
+    private static Usuario Nuevo()
+    {
+        var nombre = "u" + Guid.NewGuid().ToString("N")[..12];
+        var usuario = new Usuario
+        {
+            NombreUsuario = nombre, Email = nombre + "@example.com",
+            Objeto = new Objeto { Tipo = TipoObjeto.Usuario, Empresa = "Acme", Sistema = "SSO" }
+        };
+        usuario.EstablecerPassword("hash", DateTime.UtcNow, TimeSpan.FromDays(1));
+        return usuario;
+    }
+
+    private async Task<Usuario> GuardarAsync(Usuario usuario)
+    {
+        await using var db = bd.CrearContexto();
+        db.Add(usuario);
+        await db.SaveChangesAsync();
+        return usuario;
+    }
+
+    [Fact]
+    public void Scripts_se_aplican_en_orden_y_una_sola_vez()
+    {
+        Assert.Equal(["001", "002", "003", "004"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
+        Assert.Empty(new DataBaseInitializer(bd.Cadena).Aplicar());
+    }
+
+    [Fact]
+    public async Task Esquema_coincide_con_el_modelo_de_EF()
+    {
+        await using var db = bd.CrearContexto();
+        await using var conexion = new MySqlConnection(bd.Cadena);
+        await conexion.OpenAsync();
+        var columnas = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        await using (var cmd = new MySqlCommand("SELECT CONCAT(TABLE_NAME,'.',COLUMN_NAME), IS_NULLABLE='YES' FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()", conexion))
+        await using (var lector = await cmd.ExecuteReaderAsync())
+            while (await lector.ReadAsync()) columnas[lector.GetString(0)] = lector.GetInt32(1) == 1;
+
+        var esperadas = db.Model.GetRelationalModel().Tables.SelectMany(t => t.Columns)
+            .ToDictionary(c => $"{c.Table.Name}.{c.Name}", c => c.IsNullable, StringComparer.OrdinalIgnoreCase);
+        foreach (var (nombre, nulo) in esperadas)
+            Assert.True(columnas.TryGetValue(nombre, out var real) && real == nulo, $"{nombre}: no existe o difiere en nulabilidad");
+        Assert.Equal(esperadas.Count, columnas.Keys.Count(k => !k.StartsWith("schemaversions.", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
+    public async Task Usuario_se_guarda_con_su_objeto_y_fechas_UTC()
+    {
+        var usuario = await GuardarAsync(Nuevo());
+        await using var db = bd.CrearContexto();
+        var leido = await new UsuarioRepository(db).BuscarPorLoginAsync(usuario.Email.ToUpperInvariant());
+        Assert.NotNull(leido);
+        Assert.Equal(leido.Objeto.Id, leido.ObjectId);
+        Assert.Equal(Rol.Usuario, leido.Rol.Nombre);
+        Assert.Equal(DateTimeKind.Utc, leido.PasswordFin.Kind);
+        Assert.InRange(leido.FechaCreado, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(1));
+        Assert.NotNull(await new ObjetoRepository(db).ObtenerAsync(leido.Objeto.Guid));
+    }
+
+    [Theory]
+    [InlineData("nombre")]
+    [InlineData("email")]
+    [InlineData("guid de objeto")]
+    [InlineData("objeto compartido")]
+    public async Task Duplicados_se_rechazan(string caso)
+    {
+        var primero = await GuardarAsync(Nuevo());
+        var segundo = Nuevo();
+        switch (caso)
+        {
+            case "nombre": segundo.NombreUsuario = primero.NombreUsuario; break;
+            case "email": segundo.Email = primero.Email; break;
+            case "guid de objeto": segundo.Objeto.Guid = primero.Objeto.Guid; break;
+            default: segundo.Objeto = null!; segundo.ObjectId = primero.ObjectId; break;
+        }
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => GuardarAsync(segundo));
+        Assert.Equal(MySqlErrorCode.DuplicateKeyEntry, Assert.IsType<MySqlException>(error.InnerException).ErrorCode);
+    }
+
+    [Fact]
+    public async Task Owner_referencia_a_un_usuario_y_queda_nulo_al_borrarlo()
+    {
+        var owner = await GuardarAsync(Nuevo());
+        var objeto = new Objeto { Tipo = TipoObjeto.Recurso, Empresa = "Acme", Sistema = "X", OwnerGuid = owner.Guid };
+        await using var db = bd.CrearContexto();
+        db.Add(objeto);
+        await db.SaveChangesAsync();
+        await db.Usuarios.Where(u => u.Guid == owner.Guid).ExecuteDeleteAsync();
+        Assert.Null((await db.Objetos.AsNoTracking().SingleAsync(o => o.Id == objeto.Id)).OwnerGuid);
+    }
+
+    [Fact]
+    public async Task Fallos_concurrentes_bloquean_al_llegar_al_maximo()
+    {
+        var usuario = await GuardarAsync(Nuevo());
+        var hasta = DateTime.UtcNow.AddMinutes(15);
+        async Task Fallar()
+        {
+            await using var db = bd.CrearContexto();
+            await new UsuarioRepository(db).RegistrarFalloAsync(usuario.Guid, 5, hasta);
+        }
+        async Task<Usuario> Leer()
+        {
+            await using var db = bd.CrearContexto();
+            return (await new UsuarioRepository(db).ObtenerAsync(usuario.Guid))!;
+        }
+
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Fallar()));
+        var leido = await Leer();
+        Assert.Equal((4, null), (leido.IntentosFallidos, leido.BloqueadoHasta));
+        await Fallar();
+        leido = await Leer();
+        Assert.Equal(0, leido.IntentosFallidos);
+        Assert.Equal(hasta, leido.BloqueadoHasta!.Value, TimeSpan.FromMilliseconds(1));
+    }
+
+    [Fact]
+    public async Task ApiSecret_se_busca_por_hash_y_respeta_la_caducidad()
+    {
+        var (vigente, caducado) = (Nuevo(), Nuevo());
+        var secretoVigente = ApiSecretService.Rotar(vigente, DateTime.UtcNow.AddDays(1));
+        var secretoCaducado = ApiSecretService.Rotar(caducado, DateTime.UtcNow.AddDays(-1));
+        await GuardarAsync(vigente);
+        await GuardarAsync(caducado);
+        await using var db = bd.CrearContexto();
+        var repo = new UsuarioRepository(db);
+        Assert.Equal(vigente.Guid, (await repo.BuscarPorApiSecretAsync(secretoVigente))?.Guid);
+        Assert.Null(await repo.BuscarPorApiSecretAsync(secretoCaducado));
+    }
+}
