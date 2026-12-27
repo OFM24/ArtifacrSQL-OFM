@@ -9,6 +9,7 @@ using Artifact.Sso.MySql.Repositories;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
 using Sso.Domain;
+using Sso.Domain.Puertos;
 using Sso.Domain.Tests;
 
 namespace Artifact.Sso.MySql.Tests;
@@ -34,7 +35,7 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
     [Fact]
     public void Scripts_se_aplican_en_orden_y_una_sola_vez()
     {
-        Assert.Equal(["001", "002", "003", "004", "005", "006", "007"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
+        Assert.Equal(["001", "002", "003", "004", "005", "006", "007", "008"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
         Assert.Empty(new DataBaseInitializer(bd.Cadena).Aplicar());
     }
 
@@ -53,7 +54,7 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
             .ToDictionary(c => $"{c.Table.Name}.{c.Name}", c => c.IsNullable, StringComparer.OrdinalIgnoreCase);
         foreach (var (nombre, nulo) in esperadas)
             Assert.True(columnas.TryGetValue(nombre, out var real) && real == nulo, $"{nombre}: no existe o difiere en nulabilidad");
-        Assert.Equal(esperadas.Count, columnas.Keys.Count(k => !k.StartsWith("schemaversions.", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(esperadas.Count, columnas.Keys.Count(k => k.Split('.')[0].ToLowerInvariant() is not ("schemaversions" or "auditoria_login")));
     }
 
     [Fact]
@@ -244,7 +245,8 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
             await EjecutarAsync($"CREATE USER '{nombre}'@'%' IDENTIFIED BY '{password}'");
             await EjecutarAsync($"GRANT ALL ON {nombre}.* TO '{nombre}'@'%'");
             var cadena = new MySqlConnectionStringBuilder(bd.Cadena) { UserID = nombre, Password = password, Database = nombre, Pooling = false };
-            Assert.Equal(bd.ScriptsAplicados.Count, new DataBaseInitializer(cadena.ConnectionString).Aplicar().Count);
+            var limitado = new DataBaseInitializer(cadena.ConnectionString);
+            Assert.Equal(bd.ScriptsAplicados.Count, limitado.Aplicar().Count); // Aunque no pueda crear los triggers de la auditoría.
         }
         finally
         {
@@ -270,5 +272,119 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         var reloj = Stopwatch.StartNew();
         Assert.Equal(HealthStatus.Unhealthy, await EstadoAsync($"Server=127.0.0.1;Port={((IPEndPoint)mudo.LocalEndpoint).Port};User ID=x;Database=x"));
         Assert.InRange(reloj.Elapsed.TotalSeconds, 0, 8);
+    }
+
+    private sealed class SelloDePrueba : ISelloAuditoria
+    {
+        public string Sellar(string contenido) => Secretos.Hash("clave" + contenido);
+    }
+
+    [Fact]
+    public async Task La_auditoria_encadena_en_paralelo_y_no_se_puede_alterar_sin_que_se_note()
+    {
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(async i =>
+        {
+            await using var db = bd.CrearContexto();
+            await new AuditoriaRepository(db, new SelloDePrueba()).RegistrarAsync(new(TipoEvento.Acceso, Guid.NewGuid(), DateTime.UtcNow, "10.0.0.1", "ñ 😀", $"n.º {i}", ResultadoAcceso.Permitido));
+        }));
+        await using var db = bd.CrearContexto();
+        var repo = new AuditoriaRepository(db, new SelloDePrueba());
+        Assert.Equal(Enumerable.Range(1, 20).Select(i => (long)i), (await repo.UltimosAsync(null, 50)).Select(e => e.Id).Order());
+        Assert.Null(await repo.BuscarAlteracionAsync());
+
+        // MySQL lo impide...
+        Assert.True(await new DataBaseInitializer(bd.Cadena).AuditoriaProtegidaAsync());
+        await Assert.ThrowsAsync<MySqlException>(() => db.Database.ExecuteSqlRawAsync("UPDATE auditoria SET Ip = 'x' WHERE Id = 7"));
+        await Assert.ThrowsAsync<MySqlException>(() => db.Database.ExecuteSqlRawAsync("DELETE FROM auditoria WHERE Id = 7"));
+        // ...y si alguien con permisos quita la protección, la cadena lo delata.
+        await db.Database.ExecuteSqlRawAsync("DROP TRIGGER auditoria_sin_update; DROP TRIGGER auditoria_sin_delete; DELETE FROM auditoria WHERE Id = 20");
+        Assert.Equal(20, await repo.BuscarAlteracionAsync());
+        await db.Database.ExecuteSqlRawAsync("UPDATE auditoria SET Ip = '10.0.0.2' WHERE Id = 12");
+        Assert.Equal(12, await repo.BuscarAlteracionAsync());
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM auditoria WHERE Id = 7");
+        Assert.Equal(7, await repo.BuscarAlteracionAsync());
+    }
+
+    private async Task CrearClienteAsync(string id)
+    {
+        await using var db = bd.CrearContexto();
+        await db.Database.ExecuteSqlAsync($"INSERT INTO OpenIddictApplications (Id, ClientId) VALUES ({id}, {id})");
+    }
+
+    [Fact]
+    public async Task Roles_por_aplicacion_se_asignan_y_desaparecen_con_ella()
+    {
+        await CrearClienteAsync("crm");
+        await CrearClienteAsync("web");
+        var usuario = await GuardarAsync(Nuevo());
+        await using var db = bd.CrearContexto();
+        var repo = new RolRepository(db);
+        var (editor, lector, ajeno) = (new RolAplicacion("crm", "editor"), new RolAplicacion("crm", "lector"), new RolAplicacion("web", "editor"));
+        foreach (var rol in new[] { editor, lector, ajeno }) Assert.True(await repo.CrearAsync(rol));
+        Assert.False(await repo.CrearAsync(new RolAplicacion("crm", "Editor")));
+        Assert.False(await repo.CrearAsync(new RolAplicacion("no-existe", "editor")));
+
+        await repo.EstablecerAsync(usuario.Guid, [editor.Guid, ajeno.Guid]);
+        await repo.EstablecerAsync(usuario.Guid, [lector.Guid, ajeno.Guid]);
+        Assert.Equal(["lector"], (await repo.DeUsuarioAsync(usuario.Guid, "crm")).Select(r => r.Nombre));
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM OpenIddictApplications WHERE ClientId = 'crm'");
+        Assert.Equal(["web"], (await repo.DeUsuarioAsync(usuario.Guid)).Select(r => r.ClienteId));
+    }
+
+    [Fact]
+    public async Task Un_aviso_de_cierre_lo_envia_una_sola_instancia()
+    {
+        await CrearClienteAsync("avisada");
+        var usuario = await GuardarAsync(Nuevo());
+        await using var db = bd.CrearContexto();
+        var sesion = SesionUsuario.Abrir(usuario.Guid, new(TipoSesion.Web, null, null, null, null, null), false, DateTime.UtcNow);
+        db.Add(sesion);
+        await db.SaveChangesAsync();
+        var repo = new AvisoCierreRepository(db);
+        await repo.RegistrarParticipanteAsync(sesion.Guid, "avisada");
+        await repo.RegistrarParticipanteAsync(sesion.Guid, "avisada");
+        Assert.Empty(await repo.PendientesAsync(5, 10)); // Sigue abierta.
+        await new SeguridadRepository(db).CerrarSesionAsync(sesion.Guid, usuario.Guid);
+        var aviso = Assert.Single(await repo.PendientesAsync(5, 10));
+
+        var reservas = await Task.WhenAll(Enumerable.Range(0, 5).Select(async _ =>
+        {
+            await using var otra = bd.CrearContexto();
+            return await new AvisoCierreRepository(otra).ReservarAsync(aviso, DateTime.UtcNow.AddMinutes(-1));
+        }));
+        Assert.Equal(1, reservas.Count(r => r));
+        Assert.Equal(1, Assert.Single(await repo.PendientesAsync(5, 10)).Intentos); // Pasado el plazo, se reintenta.
+        await repo.CompletarAsync(aviso);
+        Assert.Empty(await repo.PendientesAsync(5, 10));
+    }
+
+    [Fact]
+    public async Task Una_passkey_con_el_contador_repetido_se_rechaza()
+    {
+        var usuario = await GuardarAsync(Nuevo());
+        await using var db = bd.CrearContexto();
+        var repo = new PasskeyRepository(db);
+        repo.Agregar(new Passkey(usuario.Guid, "llave", [1, 2, 3], [4], 5, DateTime.UtcNow));
+        repo.Agregar(new Passkey(usuario.Guid, "móvil", [1, 2, 4], [4], 0, DateTime.UtcNow));
+        await repo.GuardarAsync();
+        var (llave, movil) = ((await repo.BuscarAsync([1, 2, 3]))!, (await repo.BuscarAsync([1, 2, 4]))!);
+        Assert.True(await repo.RegistrarUsoAsync(llave.Guid, 6));
+        Assert.False(await repo.RegistrarUsoAsync(llave.Guid, 6));
+        Assert.True(await repo.RegistrarUsoAsync(movil.Guid, 0)); // Los que no cuentan envían siempre 0.
+        Assert.True(await repo.RegistrarUsoAsync(movil.Guid, 0));
+        Assert.False(await repo.BorrarAsync(llave.Guid, Guid.NewGuid()));
+        Assert.Equal(2, await repo.BorrarTodasAsync(usuario.Guid));
+    }
+
+    [Fact]
+    public async Task Buscar_usuarios_trata_los_comodines_como_texto()
+    {
+        var usuario = await GuardarAsync(Nuevo());
+        await using var db = bd.CrearContexto();
+        var repo = new UsuarioRepository(db);
+        Assert.Equal(usuario.Guid, Assert.Single(await repo.ListarAsync(usuario.NombreUsuario.Valor[..10], 50)).Guid);
+        Assert.Empty(await repo.ListarAsync("%", 50));
+        Assert.Empty(await repo.ListarAsync("_", 50));
+        Assert.NotEmpty(await repo.ListarAsync(null, 50));
     }
 }

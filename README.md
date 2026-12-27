@@ -16,10 +16,13 @@ El estado de una entidad solo cambia con sus métodos (`usuario.Bloquear()`, `us
 - **`sesiones`**, **`alertas`** y **`codigos_recuperacion`**: accesos abiertos, avisos de seguridad y segundo factor (el secreto TOTP va cifrado en `usuarios`).
 - **`tokens_larga_duracion`**: tokens opacos de hasta 2 años; solo se guarda su hash.
 - **`DataProtectionKeys`**: claves de cookies compartidas entre instancias.
-- **`roles`**, **`historico_passwords`** y **`auditoria_login`**.
+- **`auditoria`** y **`auditoria_cadena`**: eventos que no se pueden modificar (triggers) y que van sellados en cadena. `auditoria_login` es la tabla anterior: conserva su historial, pero ya no se usa.
+- **`roles`**, **`roles_aplicacion`** y **`usuarios_roles_aplicacion`**: rol global y roles propios de cada aplicación.
+- **`passkeys`** y **`sesiones_clientes`**: claves públicas WebAuthn, y aplicaciones a las que avisar al cerrar cada sesión.
+- **`historico_passwords`**.
 - **`OpenIddict*`**: tablas del servidor OpenID Connect.
 
-La contraseña se guarda como hash PBKDF2 con sal y el API secret como SHA-256; ninguno se puede recuperar. Todas las fechas son UTC.
+La contraseña se guarda como hash Argon2id con sal y el API secret como SHA-256; ninguno se puede recuperar. Todas las fechas son UTC.
 
 ## Uso
 
@@ -29,6 +32,8 @@ app.Services.GetRequiredService<DataBaseInitializer>().Aplicar(); // crea la BD 
 ```
 
 Los scripts están en `src/Artifact.Sso.MySql/Migrations/Scripts` y también se pueden ejecutar a mano, en orden. DbUp apunta los aplicados en `schemaversions`: no modifiques uno ya aplicado, añade otro con el número siguiente.
+
+`Aplicar` crea también los triggers de `auditoria`. Si el usuario de MySQL no puede crearlos, continúa sin ellos; `AuditoriaProtegidaAsync` lo indica.
 
 `EnExclusivaAsync` evita que varias instancias inicialicen la base de datos a la vez.
 
