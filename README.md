@@ -14,6 +14,7 @@ El estado de una entidad solo cambia con sus métodos (`usuario.Bloquear()`, `us
 - **`objetos`**: `Id` (int) es la clave primaria y `Guid` una clave alternativa única y obligatoria. MySQL solo admite una clave primaria por tabla. `OwnerGuid` apunta al usuario propietario.
 - **`usuarios`**: `Guid` es la clave primaria y `ObjectId` apunta a `objetos.Id`; cada usuario tiene su propio objeto.
 - **`sesiones`**, **`alertas`** y **`codigos_recuperacion`**: accesos abiertos, avisos de seguridad y segundo factor (el secreto TOTP va cifrado en `usuarios`).
+- **`tokens_larga_duracion`**: tokens opacos de hasta 6 meses; solo se guarda su hash.
 - **`DataProtectionKeys`**: claves de cookies compartidas entre instancias.
 - **`roles`**, **`historico_passwords`** y **`auditoria_login`**.
 - **`OpenIddict*`**: tablas del servidor OpenID Connect.

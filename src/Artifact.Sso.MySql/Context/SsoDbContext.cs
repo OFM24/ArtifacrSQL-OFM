@@ -17,6 +17,7 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
     public DbSet<SesionUsuario> Sesiones => Set<SesionUsuario>();
     public DbSet<Alerta> Alertas => Set<Alerta>();
     public DbSet<CodigoRecuperacion> CodigosRecuperacion => Set<CodigoRecuperacion>();
+    public DbSet<TokenLargaDuracion> TokensLargaDuracion => Set<TokenLargaDuracion>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
@@ -85,6 +86,18 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
             e.Property(x => x.Ip).HasMaxLength(45);
             e.Property(x => x.Red).HasMaxLength(50);
             e.Property(x => x.UserAgent).HasMaxLength(255);
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<TokenLargaDuracion>(e =>
+        {
+            e.ToTable("tokens_larga_duracion");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Nombre).HasMaxLength(TokenLargaDuracion.NombreMaximo);
+            e.Property(x => x.Api).HasMaxLength(100);
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.HasIndex(x => x.Hash).IsUnique();
             e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
         });
 

@@ -36,6 +36,7 @@ public static class ServiceExtensions
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
         services.AddScoped<IObjetoRepository, ObjetoRepository>();
         services.AddScoped<ISeguridadRepository, SeguridadRepository>();
+        services.AddScoped<ITokenRepository, TokenRepository>();
         services.AddSingleton(new DataBaseInitializer(cadena));
         return services;
     }

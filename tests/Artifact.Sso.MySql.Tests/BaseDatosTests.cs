@@ -34,7 +34,7 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
     [Fact]
     public void Scripts_se_aplican_en_orden_y_una_sola_vez()
     {
-        Assert.Equal(["001", "002", "003", "004", "005", "006"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
+        Assert.Equal(["001", "002", "003", "004", "005", "006", "007"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
         Assert.Empty(new DataBaseInitializer(bd.Cadena).Aplicar());
     }
 
@@ -176,6 +176,25 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         Assert.False(await repo.CerrarSesionAsync(una.Guid, Guid.NewGuid())); // Otro usuario no puede cerrarla.
         Assert.Equal(1, await repo.CerrarSesionesAsync(usuario.Guid, excepto: una.Guid));
         Assert.Equal(una.Guid, Assert.Single(await repo.SesionesActivasAsync(usuario.Guid)).Guid);
+    }
+
+    [Fact]
+    public async Task Tokens_se_buscan_por_hash_y_se_limpian_los_antiguos()
+    {
+        var usuario = await GuardarAsync(Nuevo());
+        await using var db = bd.CrearContexto();
+        var repo = new TokenRepository(db);
+        var (vigente, valor) = TokenLargaDuracion.Emitir(usuario.Guid, "a", "api", 6, DateTime.UtcNow);
+        var (antiguo, _) = TokenLargaDuracion.Emitir(usuario.Guid, "b", "api", 1, DateTime.UtcNow.AddMonths(-9));
+        repo.Agregar(vigente);
+        repo.Agregar(antiguo);
+        await repo.GuardarAsync();
+        Assert.Equal(vigente.Guid, (await repo.BuscarPorHashAsync(Secretos.Hash(valor)))!.Guid);
+        Assert.Equal(vigente.Guid, Assert.Single(await repo.VigentesAsync(usuario.Guid)).Guid);
+        Assert.Equal(1, await repo.BorrarAnterioresAsync(DateTime.UtcNow.AddDays(-180)));
+        Assert.False(await repo.RevocarAsync(vigente.Guid, Guid.NewGuid()));
+        Assert.True(await repo.RevocarAsync(vigente.Guid, usuario.Guid));
+        Assert.Empty(await repo.VigentesAsync(usuario.Guid));
     }
 
     [Fact]

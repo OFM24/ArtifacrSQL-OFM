@@ -28,5 +28,6 @@ public enum TipoAlerta
     CuentaBloqueadaPorFallos = 2,
     AtaqueMasivo = 3,
     MfaModificado = 4,
-    PasswordCambiada = 5
+    PasswordCambiada = 5,
+    TokenCreado = 6
 }

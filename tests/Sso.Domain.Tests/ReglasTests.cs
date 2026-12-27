@@ -139,4 +139,29 @@ public class ReglasTests
         var sesion = SesionUsuario.Abrir(Guid.NewGuid(), new(tipo, null, "1.2.3.4", null, null, null), conMfa: true, Ahora);
         Assert.Equal((Ahora.AddHours(horas), true, null), (sesion.Expira, sesion.Mfa, sesion.CerradaEn));
     }
+
+    [Fact]
+    public void El_token_de_larga_duracion_es_aleatorio_y_solo_conserva_el_hash()
+    {
+        var (token, valor) = TokenLargaDuracion.Emitir(Guid.NewGuid(), " copias ", "api", 6, Ahora);
+        Assert.True(TokenLargaDuracion.TieneFormato(valor));
+        Assert.Equal(48, System.Buffers.Text.Base64Url.DecodeFromChars(valor.AsSpan(TokenLargaDuracion.Prefijo.Length)).Length); // 384 bits.
+        Assert.Equal((Secretos.Hash(valor), "copias", Ahora.AddMonths(6)), (token.Hash, token.Nombre, token.Expira));
+        Assert.NotEqual(valor, TokenLargaDuracion.Emitir(token.UsuarioGuid, "copias", "api", 6, Ahora).Valor);
+        Assert.Equal((true, false), (token.EstaVigente(token.Expira.AddTicks(-1)), token.EstaVigente(token.Expira)));
+        Assert.All([0, 7], m => Assert.Throws<DominioException>(() => TokenLargaDuracion.Emitir(token.UsuarioGuid, "x", "api", m, Ahora)));
+        Assert.All([null, "", valor + "A", "x" + valor[1..]], v => Assert.False(TokenLargaDuracion.TieneFormato(v)));
+    }
+
+    [Fact]
+    public void Los_tokens_no_dependen_de_la_password_ni_del_bloqueo_temporal()
+    {
+        var usuario = Valido().Con(nameof(Usuario.PasswordFin), Ahora.AddYears(-1)).Con(nameof(Usuario.BloqueadoHasta), Ahora.AddYears(1));
+        Assert.True(usuario.PuedeUsarTokens);
+        usuario.Objeto.Deshabilitar();
+        Assert.False(usuario.PuedeUsarTokens);
+        usuario.Objeto.Habilitar();
+        usuario.Bloquear();
+        Assert.False(usuario.PuedeUsarTokens);
+    }
 }

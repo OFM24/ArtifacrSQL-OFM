@@ -70,6 +70,13 @@ public class Usuario : IFechable
         return ResultadoAcceso.Permitido;
     }
 
+    /// <summary>
+    /// Los tokens de larga duración no dependen de la vigencia de la contraseña, que suele ser menor, ni del bloqueo temporal,
+    /// que cualquiera puede provocar fallando el login.
+    /// </summary>
+    /// <remarks>Requiere que <see cref="Objeto"/> esté cargado.</remarks>
+    public bool PuedeUsarTokens => !Blocked && Verificado && Objeto.Enabled;
+
     public void EstablecerPassword(string hash, DateTime inicioUtc, TimeSpan vigencia)
     {
         ArgumentException.ThrowIfNullOrEmpty(hash);
