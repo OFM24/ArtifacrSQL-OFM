@@ -143,13 +143,13 @@ public class ReglasTests
     [Fact]
     public void El_token_de_larga_duracion_es_aleatorio_y_solo_conserva_el_hash()
     {
-        var (token, valor) = TokenLargaDuracion.Emitir(Guid.NewGuid(), " copias ", "api", 6, Ahora);
+        var (token, valor) = TokenLargaDuracion.Emitir(Guid.NewGuid(), " copias ", "api", 24, Ahora);
         Assert.True(TokenLargaDuracion.TieneFormato(valor));
         Assert.Equal(48, System.Buffers.Text.Base64Url.DecodeFromChars(valor.AsSpan(TokenLargaDuracion.Prefijo.Length)).Length); // 384 bits.
-        Assert.Equal((Secretos.Hash(valor), "copias", Ahora.AddMonths(6)), (token.Hash, token.Nombre, token.Expira));
-        Assert.NotEqual(valor, TokenLargaDuracion.Emitir(token.UsuarioGuid, "copias", "api", 6, Ahora).Valor);
+        Assert.Equal((Secretos.Hash(valor), "copias", Ahora.AddYears(2)), (token.Hash, token.Nombre, token.Expira));
+        Assert.NotEqual(valor, TokenLargaDuracion.Emitir(token.UsuarioGuid, "copias", "api", 24, Ahora).Valor);
         Assert.Equal((true, false), (token.EstaVigente(token.Expira.AddTicks(-1)), token.EstaVigente(token.Expira)));
-        Assert.All([0, 7], m => Assert.Throws<DominioException>(() => TokenLargaDuracion.Emitir(token.UsuarioGuid, "x", "api", m, Ahora)));
+        Assert.All([0, 25], m => Assert.Throws<DominioException>(() => TokenLargaDuracion.Emitir(token.UsuarioGuid, "x", "api", m, Ahora)));
         Assert.All([null, "", valor + "A", "x" + valor[1..]], v => Assert.False(TokenLargaDuracion.TieneFormato(v)));
     }
 

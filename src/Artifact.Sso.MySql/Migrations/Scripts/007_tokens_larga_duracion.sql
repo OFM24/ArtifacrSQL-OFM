@@ -1,4 +1,4 @@
--- Tokens opacos de hasta 6 meses. Solo se guarda su hash: quien lea la tabla no puede usarlos.
+-- Tokens opacos de larga duración. Solo se guarda su hash: quien lea la tabla no puede usarlos.
 CREATE TABLE IF NOT EXISTS `tokens_larga_duracion` (
   `Guid` CHAR(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
   `UsuarioGuid` CHAR(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,

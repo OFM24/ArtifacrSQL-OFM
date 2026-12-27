@@ -12,7 +12,7 @@ public class TokenLargaDuracion
 {
     /// <summary>Permite reconocerlo y que los escáneres de secretos lo detecten si alguien lo publica.</summary>
     public const string Prefijo = "ssolt_";
-    public const int MesesMaximo = 6;
+    public const int MesesMaximo = 24;
     public const int MaximoPorUsuario = 10;
     public const int NombreMaximo = 100;
     private const int BytesAleatorios = 48; // 384 bits.
