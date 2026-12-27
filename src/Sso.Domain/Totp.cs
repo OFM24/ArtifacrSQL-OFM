@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Artifact.Sso.MySql.Security;
+namespace Sso.Domain;
 
 /// <summary>Códigos TOTP (RFC 6238) de 6 dígitos cada 30 segundos con HMAC-SHA1, lo que admiten todas las aplicaciones.</summary>
 public static class Totp

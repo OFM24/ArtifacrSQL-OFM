@@ -1,7 +1,8 @@
 using Artifact.Sso.MySql.Context;
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Security;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
+using Sso.Domain;
+using Sso.Domain.Puertos;
 
 namespace Artifact.Sso.MySql.Repositories;
 
@@ -16,19 +17,23 @@ public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
     {
         var valor = identificador.Trim();
         // El nombre de usuario no admite '@', así que ambos espacios de nombres no se solapan.
-        return valor.Contains('@')
-            ? Completos.SingleOrDefaultAsync(u => u.Email == valor, ct)
-            : Completos.SingleOrDefaultAsync(u => u.NombreUsuario == valor, ct);
+        if (valor.Contains('@'))
+        {
+            var email = Email.Restaurar(valor);
+            return Completos.SingleOrDefaultAsync(u => u.Email == email, ct);
+        }
+        var nombre = NombreUsuario.Restaurar(valor);
+        return Completos.SingleOrDefaultAsync(u => u.NombreUsuario == nombre, ct);
     }
 
     public Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, CancellationToken ct = default)
     {
-        var hash = ApiSecretService.Hash(apiSecret);
+        var hash = Secretos.Hash(apiSecret);
         var ahora = DateTime.UtcNow;
         return Completos.SingleOrDefaultAsync(u => u.ApiSecretHash == hash && u.ApiSecretExpira > ahora, ct);
     }
 
-    public Task<bool> ExisteAsync(string nombreUsuario, string email, CancellationToken ct = default) =>
+    public Task<bool> ExisteAsync(NombreUsuario nombreUsuario, Email email, CancellationToken ct = default) =>
         db.Usuarios.AnyAsync(u => u.NombreUsuario == nombreUsuario || u.Email == email, ct);
 
     public Task<bool> HayAdministradorAsync(CancellationToken ct = default) =>
@@ -51,15 +56,19 @@ public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
 
     public void Agregar(Usuario usuario) => db.Usuarios.Add(usuario);
 
-    public void AgregarHistorico(Usuario usuario) => db.HistoricoPasswords.Add(new HistoricoPassword
-    {
-        UsuarioGuid = usuario.Guid, PasswordHash = usuario.PasswordHash, FechaCreado = DateTime.UtcNow
-    });
+    public void AgregarHistorico(Usuario usuario) => db.HistoricoPasswords.Add(new HistoricoPassword(usuario.Guid, usuario.PasswordHash, DateTime.UtcNow));
 
-    public void Auditar(Guid? usuarioGuid, ResultadoAcceso resultado, string? ip) => db.AuditoriaLogins.Add(new AuditoriaLogin
-    {
-        UsuarioGuid = usuarioGuid, Resultado = resultado, Ip = ip, Fecha = DateTime.UtcNow
-    });
+    public void Auditar(Guid? usuarioGuid, ResultadoAcceso resultado, string? ip) => db.AuditoriaLogins.Add(new AuditoriaLogin(usuarioGuid, resultado, ip, DateTime.UtcNow));
 
-    public Task GuardarAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+    public async Task GuardarAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry })
+        {
+            throw new UsuarioDuplicadoException(ex);
+        }
+    }
 }

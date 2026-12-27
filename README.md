@@ -1,12 +1,20 @@
 # ArtifacrSQL-OFM
 
-Librería `Artifact.Sso.MySql`: modelo de dominio del SSO, acceso a MySQL 8 con EF Core y scripts para crear las tablas. La usa [SSO-OFM](https://github.com/OFM24/SSO-OFM).
+Dominio del SSO y su adaptador de MySQL 8. Los usa [SSO-OFM](https://github.com/OFM24/SSO-OFM).
+
+| Proyecto | Contenido |
+| --- | --- |
+| `Sso.Domain` | Entidades, objetos de valor (`Email`, `NombreUsuario`), reglas e interfaces de repositorio. Sin dependencias |
+| `Artifact.Sso.MySql` | Implementa esas interfaces con EF Core y contiene los scripts de las tablas |
+
+El estado de una entidad solo cambia con sus métodos (`usuario.Bloquear()`, `usuario.Verificar()`...). Los contadores de fallos y el consumo de códigos son operaciones atómicas del repositorio: hacerlo en memoria permitiría saltarse los límites con peticiones simultáneas.
 
 ## Modelo
 
 - **`objetos`**: `Id` (int) es la clave primaria y `Guid` una clave alternativa única y obligatoria. MySQL solo admite una clave primaria por tabla. `OwnerGuid` apunta al usuario propietario.
 - **`usuarios`**: `Guid` es la clave primaria y `ObjectId` apunta a `objetos.Id`; cada usuario tiene su propio objeto.
 - **`sesiones`**, **`alertas`** y **`codigos_recuperacion`**: accesos abiertos, avisos de seguridad y segundo factor (el secreto TOTP va cifrado en `usuarios`).
+- **`tokens_larga_duracion`**: tokens opacos de hasta 2 años; solo se guarda su hash.
 - **`DataProtectionKeys`**: claves de cookies compartidas entre instancias.
 - **`roles`**, **`historico_passwords`** y **`auditoria_login`**.
 - **`OpenIddict*`**: tablas del servidor OpenID Connect.
