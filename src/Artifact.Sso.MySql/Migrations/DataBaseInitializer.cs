@@ -8,7 +8,7 @@ public class DataBaseInitializer(string connectionString)
 {
     public IReadOnlyList<string> Aplicar()
     {
-        EnsureDatabase.For.MySqlDatabase(connectionString);
+        CrearBaseSiFalta();
         var resultado = DeployChanges.To
             .MySqlDatabase(connectionString)
             .WithScriptsEmbeddedInAssembly(typeof(DataBaseInitializer).Assembly, n => n.EndsWith(".sql", StringComparison.Ordinal))
@@ -19,6 +19,26 @@ public class DataBaseInitializer(string connectionString)
         if (!resultado.Successful)
             throw new InvalidOperationException($"Falló el script '{resultado.ErrorScript?.Name}'.", resultado.Error);
         return resultado.Scripts.Select(s => s.Name).ToList();
+    }
+
+    // EnsureDatabase de DbUp necesita acceso a la base "mysql", que un usuario limitado a la suya no tiene.
+    private void CrearBaseSiFalta()
+    {
+        var cadena = new MySqlConnectionStringBuilder(connectionString) { Pooling = false };
+        try
+        {
+            using var existente = new MySqlConnection(cadena.ConnectionString);
+            existente.Open();
+        }
+        catch (MySqlException ex) when (ex.ErrorCode == MySqlErrorCode.UnknownDatabase)
+        {
+            var nombre = cadena.Database.Replace("`", "``");
+            cadena.Database = "";
+            using var servidor = new MySqlConnection(cadena.ConnectionString);
+            servidor.Open();
+            using var orden = new MySqlCommand($"CREATE DATABASE IF NOT EXISTS `{nombre}`", servidor);
+            orden.ExecuteNonQuery();
+        }
     }
 
     /// <summary>Ejecuta la acción en una sola instancia a la vez, con un bloqueo del servidor MySQL.</summary>

@@ -8,7 +8,7 @@
     <PackageReference Include="dbup-mysql" Version="6.1.0" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="9.0.23" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.23" />
-    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="9.0.23" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="9.0.23" />
     <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="9.0.23" />
     <!-- Fijados para sustituir versiones transitivas con vulnerabilidades conocidas. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />

@@ -1,3 +1,9 @@
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using System.Net.Sockets;
+using System.Net;
+using System.Diagnostics;
 using Artifact.Sso.MySql.Entities;
 using Artifact.Sso.MySql.Migrations;
 using Artifact.Sso.MySql.Repositories;
@@ -200,5 +206,53 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         var repo = new UsuarioRepository(db);
         Assert.Equal(vigente.Guid, (await repo.BuscarPorApiSecretAsync(secretoVigente))?.Guid);
         Assert.Null(await repo.BuscarPorApiSecretAsync(secretoCaducado));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Las_migraciones_funcionan_con_un_usuario_limitado_a_su_base(bool existe)
+    {
+        var id = Guid.NewGuid().ToString("N")[..12];
+        var (nombre, password) = ("sso_lim_" + id, Guid.NewGuid().ToString());
+        await using var root = new MySqlConnection(bd.Cadena);
+        await root.OpenAsync();
+        async Task EjecutarAsync(string sql)
+        {
+            await using var orden = new MySqlCommand(sql, root);
+            await orden.ExecuteNonQueryAsync();
+        }
+        try
+        {
+            if (existe) await EjecutarAsync($"CREATE DATABASE {nombre}");
+            await EjecutarAsync($"CREATE USER '{nombre}'@'%' IDENTIFIED BY '{password}'");
+            await EjecutarAsync($"GRANT ALL ON {nombre}.* TO '{nombre}'@'%'");
+            var cadena = new MySqlConnectionStringBuilder(bd.Cadena) { UserID = nombre, Password = password, Database = nombre, Pooling = false };
+            Assert.Equal(bd.ScriptsAplicados.Count, new DataBaseInitializer(cadena.ConnectionString).Aplicar().Count);
+        }
+        finally
+        {
+            await EjecutarAsync($"DROP DATABASE IF EXISTS {nombre}");
+            await EjecutarAsync($"DROP USER IF EXISTS '{nombre}'@'%'");
+        }
+    }
+
+    [Fact]
+    public async Task El_health_check_falla_en_segundos_si_MySQL_no_responde()
+    {
+        async Task<HealthStatus> EstadoAsync(string cadena)
+        {
+            var cfg = new ConfigurationBuilder().AddInMemoryCollection([new("ConnectionStrings:SsoConnection", cadena)]).Build();
+            await using var servicios = new ServiceCollection().AddLogging().AddSsoMySql(cfg).BuildServiceProvider();
+            return (await servicios.GetRequiredService<HealthCheckService>().CheckHealthAsync()).Status;
+        }
+        Assert.Equal(HealthStatus.Healthy, await EstadoAsync(bd.Cadena));
+
+        // Acepta la conexión pero nunca contesta: el peor caso.
+        using var mudo = new TcpListener(IPAddress.Loopback, 0);
+        mudo.Start();
+        var reloj = Stopwatch.StartNew();
+        Assert.Equal(HealthStatus.Unhealthy, await EstadoAsync($"Server=127.0.0.1;Port={((IPEndPoint)mudo.LocalEndpoint).Port};User ID=x;Database=x"));
+        Assert.InRange(reloj.Elapsed.TotalSeconds, 0, 8);
     }
 }
