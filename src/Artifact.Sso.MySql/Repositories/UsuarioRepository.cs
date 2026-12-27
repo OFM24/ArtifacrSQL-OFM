@@ -38,15 +38,15 @@ public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
         await db.HistoricoPasswords.Where(h => h.UsuarioGuid == guid)
             .OrderByDescending(h => h.Id).Take(cantidad).Select(h => h.PasswordHash).ToListAsync(ct);
 
-    public async Task RegistrarFalloAsync(Guid guid, int maximo, DateTime bloqueadoHastaUtc, CancellationToken ct = default)
+    public async Task<bool> RegistrarFalloAsync(Guid guid, int maximo, DateTime bloqueadoHastaUtc, CancellationToken ct = default)
     {
         // Dos sentencias a propósito: MySQL evalúa los SET de izquierda a derecha.
         await db.Usuarios.Where(u => u.Guid == guid)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.IntentosFallidos, u => u.IntentosFallidos + 1), ct);
-        await db.Usuarios.Where(u => u.Guid == guid && u.IntentosFallidos >= maximo)
+        return await db.Usuarios.Where(u => u.Guid == guid && u.IntentosFallidos >= maximo)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(u => u.BloqueadoHasta, bloqueadoHastaUtc)
-                .SetProperty(u => u.IntentosFallidos, 0), ct);
+                .SetProperty(u => u.IntentosFallidos, 0), ct) == 1;
     }
 
     public void Agregar(Usuario usuario) => db.Usuarios.Add(usuario);

@@ -15,8 +15,8 @@ public interface IUsuarioRepository
     Task<bool> HayAdministradorAsync(CancellationToken ct = default);
     Task<IReadOnlyList<string>> UltimosPasswordHashAsync(Guid guid, int cantidad, CancellationToken ct = default);
 
-    /// <summary>Suma un fallo de forma atómica y bloquea temporalmente al alcanzar el máximo.</summary>
-    Task RegistrarFalloAsync(Guid guid, int maximo, DateTime bloqueadoHastaUtc, CancellationToken ct = default);
+    /// <summary>Suma un fallo de forma atómica y bloquea temporalmente al alcanzar el máximo. Devuelve true si bloqueó.</summary>
+    Task<bool> RegistrarFalloAsync(Guid guid, int maximo, DateTime bloqueadoHastaUtc, CancellationToken ct = default);
 
     void Agregar(Usuario usuario);
     void AgregarHistorico(Usuario usuario);

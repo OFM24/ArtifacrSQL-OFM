@@ -1,3 +1,9 @@
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using System.Net.Sockets;
+using System.Net;
+using System.Diagnostics;
 using Artifact.Sso.MySql.Entities;
 using Artifact.Sso.MySql.Migrations;
 using Artifact.Sso.MySql.Repositories;
@@ -32,7 +38,7 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
     [Fact]
     public void Scripts_se_aplican_en_orden_y_una_sola_vez()
     {
-        Assert.Equal(["001", "002", "003", "004"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
+        Assert.Equal(["001", "002", "003", "004", "005", "006"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
         Assert.Empty(new DataBaseInitializer(bd.Cadena).Aplicar());
     }
 
@@ -126,6 +132,69 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
     }
 
     [Fact]
+    public async Task Paso_TOTP_y_codigo_de_recuperacion_se_consumen_una_sola_vez_en_paralelo()
+    {
+        var usuario = await GuardarAsync(Nuevo());
+        await using (var db = bd.CrearContexto())
+        {
+            var repo = new SeguridadRepository(db);
+            await repo.ReemplazarCodigosAsync(usuario.Guid, ["a", "b"]);
+            await repo.GuardarAsync();
+        }
+        async Task<int> ExitosAsync(Func<SeguridadRepository, Task<bool>> accion) => (await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        {
+            await using var db = bd.CrearContexto();
+            return await accion(new SeguridadRepository(db));
+        }))).Count(x => x);
+
+        Assert.Equal(1, await ExitosAsync(r => r.ConsumirPasoTotpAsync(usuario.Guid, 100)));
+        Assert.Equal(0, await ExitosAsync(r => r.ConsumirPasoTotpAsync(usuario.Guid, 99)));
+        Assert.Equal(1, await ExitosAsync(r => r.ConsumirCodigoRecuperacionAsync(usuario.Guid, "a")));
+        await using var final = bd.CrearContexto();
+        Assert.Equal(1, await new SeguridadRepository(final).CodigosDisponiblesAsync(usuario.Guid));
+    }
+
+    [Fact]
+    public async Task Origen_conocido_por_dispositivo_o_red_y_cierre_de_sesiones()
+    {
+        var usuario = await GuardarAsync(Nuevo());
+        await using var db = bd.CrearContexto();
+        var repo = new SeguridadRepository(db);
+        var dispositivo = Guid.NewGuid();
+        Assert.Equal((false, false), await repo.ComprobarOrigenAsync(usuario.Guid, dispositivo, "10.0.0.0/24"));
+
+        SesionUsuario Sesion() => new()
+        {
+            UsuarioGuid = usuario.Guid, Tipo = TipoSesion.Web, DispositivoId = dispositivo, Red = "10.0.0.0/24",
+            FechaCreado = DateTime.UtcNow, UltimoUso = DateTime.UtcNow, Expira = DateTime.UtcNow.AddHours(1)
+        };
+        var (una, otra) = (Sesion(), Sesion());
+        repo.Agregar(una);
+        repo.Agregar(otra);
+        await repo.GuardarAsync();
+        Assert.Equal((true, true), await repo.ComprobarOrigenAsync(usuario.Guid, dispositivo, "10.9.9.0/24"));
+        Assert.Equal((true, true), await repo.ComprobarOrigenAsync(usuario.Guid, null, "10.0.0.0/24"));
+        Assert.Equal((true, false), await repo.ComprobarOrigenAsync(usuario.Guid, null, null));
+
+        Assert.False(await repo.CerrarSesionAsync(una.Guid, Guid.NewGuid())); // Otro usuario no puede cerrarla.
+        Assert.Equal(1, await repo.CerrarSesionesAsync(usuario.Guid, excepto: una.Guid));
+        Assert.Equal(una.Guid, Assert.Single(await repo.SesionesActivasAsync(usuario.Guid)).Guid);
+    }
+
+    [Fact]
+    public async Task EnExclusiva_no_solapa_instancias()
+    {
+        int dentro = 0, maximo = 0;
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => new DataBaseInitializer(bd.Cadena).EnExclusivaAsync(async () =>
+        {
+            maximo = Math.Max(maximo, Interlocked.Increment(ref dentro));
+            await Task.Delay(50);
+            Interlocked.Decrement(ref dentro);
+        })));
+        Assert.Equal(1, maximo);
+    }
+
+    [Fact]
     public async Task ApiSecret_se_busca_por_hash_y_respeta_la_caducidad()
     {
         var (vigente, caducado) = (Nuevo(), Nuevo());
@@ -137,5 +206,53 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         var repo = new UsuarioRepository(db);
         Assert.Equal(vigente.Guid, (await repo.BuscarPorApiSecretAsync(secretoVigente))?.Guid);
         Assert.Null(await repo.BuscarPorApiSecretAsync(secretoCaducado));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Las_migraciones_funcionan_con_un_usuario_limitado_a_su_base(bool existe)
+    {
+        var id = Guid.NewGuid().ToString("N")[..12];
+        var (nombre, password) = ("sso_lim_" + id, Guid.NewGuid().ToString());
+        await using var root = new MySqlConnection(bd.Cadena);
+        await root.OpenAsync();
+        async Task EjecutarAsync(string sql)
+        {
+            await using var orden = new MySqlCommand(sql, root);
+            await orden.ExecuteNonQueryAsync();
+        }
+        try
+        {
+            if (existe) await EjecutarAsync($"CREATE DATABASE {nombre}");
+            await EjecutarAsync($"CREATE USER '{nombre}'@'%' IDENTIFIED BY '{password}'");
+            await EjecutarAsync($"GRANT ALL ON {nombre}.* TO '{nombre}'@'%'");
+            var cadena = new MySqlConnectionStringBuilder(bd.Cadena) { UserID = nombre, Password = password, Database = nombre, Pooling = false };
+            Assert.Equal(bd.ScriptsAplicados.Count, new DataBaseInitializer(cadena.ConnectionString).Aplicar().Count);
+        }
+        finally
+        {
+            await EjecutarAsync($"DROP DATABASE IF EXISTS {nombre}");
+            await EjecutarAsync($"DROP USER IF EXISTS '{nombre}'@'%'");
+        }
+    }
+
+    [Fact]
+    public async Task El_health_check_falla_en_segundos_si_MySQL_no_responde()
+    {
+        async Task<HealthStatus> EstadoAsync(string cadena)
+        {
+            var cfg = new ConfigurationBuilder().AddInMemoryCollection([new("ConnectionStrings:SsoConnection", cadena)]).Build();
+            await using var servicios = new ServiceCollection().AddLogging().AddSsoMySql(cfg).BuildServiceProvider();
+            return (await servicios.GetRequiredService<HealthCheckService>().CheckHealthAsync()).Status;
+        }
+        Assert.Equal(HealthStatus.Healthy, await EstadoAsync(bd.Cadena));
+
+        // Acepta la conexión pero nunca contesta: el peor caso.
+        using var mudo = new TcpListener(IPAddress.Loopback, 0);
+        mudo.Start();
+        var reloj = Stopwatch.StartNew();
+        Assert.Equal(HealthStatus.Unhealthy, await EstadoAsync($"Server=127.0.0.1;Port={((IPEndPoint)mudo.LocalEndpoint).Port};User ID=x;Database=x"));
+        Assert.InRange(reloj.Elapsed.TotalSeconds, 0, 8);
     }
 }

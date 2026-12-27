@@ -1,17 +1,23 @@
 using Artifact.Sso.MySql.Entities;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Artifact.Sso.MySql.Context;
 
 /// <summary>El esquema lo crean los scripts de Migrations/Scripts, no las migraciones de EF.</summary>
-public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(options)
+public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
     public DbSet<Objeto> Objetos => Set<Objeto>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Rol> Roles => Set<Rol>();
     public DbSet<HistoricoPassword> HistoricoPasswords => Set<HistoricoPassword>();
     public DbSet<AuditoriaLogin> AuditoriaLogins => Set<AuditoriaLogin>();
+
+    public DbSet<SesionUsuario> Sesiones => Set<SesionUsuario>();
+    public DbSet<Alerta> Alertas => Set<Alerta>();
+    public DbSet<CodigoRecuperacion> CodigosRecuperacion => Set<CodigoRecuperacion>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder) =>
         builder.Properties<DateTime>().HaveConversion<UtcConverter>();
@@ -45,6 +51,7 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
             e.Property(x => x.Email).HasMaxLength(254);
             e.Property(x => x.PasswordHash).HasMaxLength(255);
             e.Property(x => x.ApiSecretHash).HasMaxLength(64);
+            e.Property(x => x.TotpSecreto).HasMaxLength(512);
             e.Property(x => x.SecurityStamp).IsConcurrencyToken();
             e.HasIndex(x => x.NombreUsuario).IsUnique();
             e.HasIndex(x => x.Email).IsUnique();
@@ -65,6 +72,33 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
             e.ToTable("auditoria_login");
             e.Property(x => x.Ip).HasMaxLength(45);
             e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        model.Entity<SesionUsuario>(e =>
+        {
+            e.ToTable("sesiones");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Cliente).HasMaxLength(100);
+            e.Property(x => x.Ip).HasMaxLength(45);
+            e.Property(x => x.Red).HasMaxLength(50);
+            e.Property(x => x.UserAgent).HasMaxLength(255);
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<Alerta>(e =>
+        {
+            e.ToTable("alertas");
+            e.Property(x => x.Ip).HasMaxLength(45);
+            e.Property(x => x.Detalle).HasMaxLength(500);
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<CodigoRecuperacion>(e =>
+        {
+            e.ToTable("codigos_recuperacion");
+            e.Property(x => x.CodigoHash).HasMaxLength(64);
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
         });
     }
 

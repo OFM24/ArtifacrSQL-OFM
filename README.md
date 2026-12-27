@@ -6,6 +6,8 @@ Librería `Artifact.Sso.MySql`: modelo de dominio del SSO, acceso a MySQL 8 con 
 
 - **`objetos`**: `Id` (int) es la clave primaria y `Guid` una clave alternativa única y obligatoria. MySQL solo admite una clave primaria por tabla. `OwnerGuid` apunta al usuario propietario.
 - **`usuarios`**: `Guid` es la clave primaria y `ObjectId` apunta a `objetos.Id`; cada usuario tiene su propio objeto.
+- **`sesiones`**, **`alertas`** y **`codigos_recuperacion`**: accesos abiertos, avisos de seguridad y segundo factor (el secreto TOTP va cifrado en `usuarios`).
+- **`DataProtectionKeys`**: claves de cookies compartidas entre instancias.
 - **`roles`**, **`historico_passwords`** y **`auditoria_login`**.
 - **`OpenIddict*`**: tablas del servidor OpenID Connect.
 
@@ -19,6 +21,8 @@ app.Services.GetRequiredService<DataBaseInitializer>().Aplicar(); // crea la BD 
 ```
 
 Los scripts están en `src/Artifact.Sso.MySql/Migrations/Scripts` y también se pueden ejecutar a mano, en orden. DbUp apunta los aplicados en `schemaversions`: no modifiques uno ya aplicado, añade otro con el número siguiente.
+
+`EnExclusivaAsync` evita que varias instancias inicialicen la base de datos a la vez.
 
 ## Tests
 

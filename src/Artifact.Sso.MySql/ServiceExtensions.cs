@@ -5,6 +5,8 @@ using Artifact.Sso.MySql.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using MySqlConnector;
 
 namespace Artifact.Sso.MySql;
 
@@ -28,11 +30,31 @@ public static class ServiceExtensions
             .UseMySql(cadena, version, m => m.EnableRetryOnFailure())
             .UseOpenIddict());
 
-        services.AddHealthChecks().AddDbContextCheck<SsoDbContext>("sso-mysql");
+        // El driver no atiende a la cancelación mientras negocia la conexión: el límite va en la cadena.
+        var cadenaSalud = new MySqlConnectionStringBuilder(cadena) { ConnectionTimeout = 3, DefaultCommandTimeout = 3, MaximumPoolSize = 2 }.ConnectionString;
+        services.AddHealthChecks().AddAsyncCheck("sso-mysql", ct => ComprobarAsync(cadenaSalud, ct));
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
         services.AddScoped<IObjetoRepository, ObjetoRepository>();
+        services.AddScoped<ISeguridadRepository, SeguridadRepository>();
         services.AddSingleton<PasswordService>();
         services.AddSingleton(new DataBaseInitializer(cadena));
         return services;
+    }
+
+    // Sin los reintentos del contexto, que con la BD caída tardan más de un minuto: un balanceador necesita la respuesta en segundos.
+    private static async Task<HealthCheckResult> ComprobarAsync(string cadena, CancellationToken ct)
+    {
+        try
+        {
+            await using var conexion = new MySqlConnection(cadena);
+            await conexion.OpenAsync(ct);
+            await using var orden = new MySqlCommand("SELECT 1", conexion);
+            await orden.ExecuteScalarAsync(ct);
+            return HealthCheckResult.Healthy();
+        }
+        catch (Exception ex) when (ex is MySqlException or TimeoutException)
+        {
+            return HealthCheckResult.Unhealthy("MySQL no responde.", ex);
+        }
     }
 }
