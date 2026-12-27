@@ -69,5 +69,6 @@ public enum TipoEvento
     ConsentimientoConcedido = 11,
     ConsentimientoRetirado = 12,
     AdministracionUsuario = 13,
-    AdministracionAplicacion = 14
+    AdministracionAplicacion = 14,
+    AdministracionEmpresa = 15
 }

@@ -11,18 +11,36 @@ El estado de una entidad solo cambia con sus métodos (`usuario.Bloquear()`, `us
 
 ## Modelo
 
-- **`objetos`**: `Id` (int) es la clave primaria y `Guid` una clave alternativa única y obligatoria. MySQL solo admite una clave primaria por tabla. `OwnerGuid` apunta al usuario propietario.
-- **`usuarios`**: `Guid` es la clave primaria y `ObjectId` apunta a `objetos.Id`; cada usuario tiene su propio objeto.
+Todo se identifica y se relaciona con GUID (versión 7, ordenado por fecha). Las entidades están en `Sso.Domain`, carpeta `Organizacion`.
+
+- **`objetos`** y **`tipos_objeto`**: árbol de empresas, unidades, usuarios, recursos y SSO. Cada objeto tiene un padre como máximo, y su tipo decide de cuáles puede colgar. Deshabilitar uno deja sin efecto toda su rama. `OwnerGuid` apunta al usuario responsable.
+- **`empresas`**: con filiales a cualquier nivel.
+- **`usuarios`**: cada uno tiene su propio objeto, que cuelga de su empresa, y un rol. `EmpresaSolicitada` es lo que escribió al registrarse y no da acceso a nada.
+- **`roles`**, **`permisos`** y **`roles_permisos`**: coinciden con los enums `CodigoRol` y `Permiso`. Añadir uno exige un script y una versión nueva; cambiar los permisos de un rol, solo la tabla.
+- **`accesos`**: rol adicional de un usuario sobre otra rama, con fechas.
+- **`aplicaciones`** y **`empresas_aplicaciones`**: qué empresas pueden usar cada aplicación. Las filiales no heredan las de su matriz.
+- **`proveedores_sso`**, **`identidades_sso`** y **`tokens_sso`**: otros SSO, quién es cada objeto en ellos y sus tokens, de los que solo se guarda el hash.
 - **`sesiones`**, **`alertas`** y **`codigos_recuperacion`**: accesos abiertos, avisos de seguridad y segundo factor (el secreto TOTP va cifrado en `usuarios`).
 - **`tokens_larga_duracion`**: tokens opacos de hasta 2 años; solo se guarda su hash.
 - **`DataProtectionKeys`**: claves de cookies compartidas entre instancias.
 - **`auditoria`** y **`auditoria_cadena`**: eventos que no se pueden modificar (triggers) y que van sellados en cadena. `auditoria_login` es la tabla anterior: conserva su historial, pero ya no se usa.
-- **`roles`**, **`roles_aplicacion`** y **`usuarios_roles_aplicacion`**: rol global y roles propios de cada aplicación.
+- **`roles_aplicacion`** y **`usuarios_roles_aplicacion`**: roles propios de cada aplicación.
 - **`passkeys`** y **`sesiones_clientes`**: claves públicas WebAuthn, y aplicaciones a las que avisar al cerrar cada sesión.
 - **`historico_passwords`**.
 - **`OpenIddict*`**: tablas del servidor OpenID Connect.
 
 La contraseña se guarda como hash Argon2id con sal y el API secret como SHA-256; ninguno se puede recuperar. Todas las fechas son UTC.
+
+### Extenderlo
+
+Para añadir, por ejemplo, contratos: registra el tipo en `tipos_objeto` y `tipos_objeto_padres`, y crea la clase y su tabla con un `ObjetoGuid`. Heredan el árbol, los permisos y el estado.
+
+### Actualizar una base anterior
+
+Los scripts `009` y `010` convierten los datos. **Haz antes una copia:** el `010` borra las claves numéricas y la versión anterior del SSO deja de funcionar.
+
+- Crean una empresa por cada texto distinto de los usuarios verificados. "Acme" y "Acme SL" quedan separadas: únelas moviendo a sus usuarios.
+- Le asignan todas las aplicaciones existentes, para que nadie pierda el acceso.
 
 ## Uso
 

@@ -35,6 +35,10 @@ public static class ServiceExtensions
         services.AddHealthChecks().AddAsyncCheck("sso-mysql", ct => ComprobarAsync(cadenaSalud, ct));
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
         services.AddScoped<IObjetoRepository, ObjetoRepository>();
+        services.AddScoped<IEmpresaRepository, EmpresaRepository>();
+        services.AddScoped<IAplicacionRepository, AplicacionRepository>();
+        services.AddScoped<IAccesoRepository, AccesoRepository>();
+        services.AddScoped<IProveedorSsoRepository, ProveedorSsoRepository>();
         services.AddScoped<ISeguridadRepository, SeguridadRepository>();
         services.AddScoped<ITokenRepository, TokenRepository>();
         services.AddScoped<IAuditoriaRepository, AuditoriaRepository>(); // La aplicación aporta ISelloAuditoria.

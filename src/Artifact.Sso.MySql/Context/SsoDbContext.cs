@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Sso.Domain;
+using Sso.Domain.Organizacion;
 
 namespace Artifact.Sso.MySql.Context;
 
@@ -9,8 +10,17 @@ namespace Artifact.Sso.MySql.Context;
 public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
     public DbSet<Objeto> Objetos => Set<Objeto>();
+    public DbSet<TipoObjeto> TiposObjeto => Set<TipoObjeto>();
+    public DbSet<Empresa> Empresas => Set<Empresa>();
+    public DbSet<Aplicacion> Aplicaciones => Set<Aplicacion>();
+    public DbSet<EmpresaAplicacion> EmpresasAplicaciones => Set<EmpresaAplicacion>();
+    public DbSet<Acceso> Accesos => Set<Acceso>();
+    public DbSet<ProveedorSso> ProveedoresSso => Set<ProveedorSso>();
+    public DbSet<IdentidadSso> IdentidadesSso => Set<IdentidadSso>();
+    public DbSet<TokenSso> TokensSso => Set<TokenSso>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Rol> Roles => Set<Rol>();
+    public DbSet<PermisoRegistrado> Permisos => Set<PermisoRegistrado>();
     public DbSet<HistoricoPassword> HistoricoPasswords => Set<HistoricoPassword>();
     public DbSet<EventoAuditoria> Auditoria => Set<EventoAuditoria>();
     internal DbSet<CadenaAuditoria> CadenaAuditoria => Set<CadenaAuditoria>();
@@ -29,33 +39,24 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
         builder.Properties<DateTime>().HaveConversion<UtcConverter>();
         builder.Properties<NombreUsuario>().HaveConversion<NombreUsuarioConverter>().HaveMaxLength(NombreUsuario.LongitudMaxima);
         builder.Properties<Email>().HaveConversion<EmailConverter>().HaveMaxLength(Email.LongitudMaxima);
+        builder.Properties<IdentificadorFiscal>().HaveConversion<IdentificadorFiscalConverter>().HaveMaxLength(IdentificadorFiscal.LongitudMaxima);
+        // Por su nombre: el número de un enum depende del orden en que se escribió.
+        builder.Properties<CodigoRol>().HaveConversion<string>().HaveMaxLength(50);
+        builder.Properties<Permiso>().HaveConversion<string>().HaveMaxLength(50);
     }
 
     protected override void OnModelCreating(ModelBuilder model)
     {
-        model.Entity<Rol>(e =>
-        {
-            e.ToTable("roles");
-            e.Property(x => x.Nombre).HasMaxLength(50);
-            e.Property(x => x.Descripcion).HasMaxLength(255);
-            e.HasIndex(x => x.Nombre).IsUnique();
-        });
-
-        model.Entity<Objeto>(e =>
-        {
-            e.ToTable("objetos");
-            e.HasKey(x => x.Id);
-            e.HasAlternateKey(x => x.Guid);
-            e.Property(x => x.Empresa).HasMaxLength(Objeto.EmpresaMaximo);
-            e.Property(x => x.Sistema).HasMaxLength(Objeto.SistemaMaximo);
-            e.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerGuid).OnDelete(DeleteBehavior.SetNull);
-        });
+        ConfigurarRoles(model);
+        ConfigurarOrganizacion(model);
+        ConfigurarProveedores(model);
 
         model.Entity<Usuario>(e =>
         {
             e.ToTable("usuarios");
             e.HasKey(x => x.Guid);
             e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.EmpresaSolicitada).HasMaxLength(Empresa.RazonSocialMaximo);
             e.Property(x => x.PasswordHash).HasMaxLength(255);
             e.Property(x => x.ApiSecretHash).HasMaxLength(64);
             e.Property(x => x.TotpSecreto).HasMaxLength(512);
@@ -63,8 +64,8 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
             e.HasIndex(x => x.NombreUsuario).IsUnique();
             e.HasIndex(x => x.Email).IsUnique();
             e.HasIndex(x => x.ApiSecretHash).IsUnique();
-            e.HasOne(x => x.Objeto).WithOne().HasForeignKey<Usuario>(x => x.ObjectId).OnDelete(DeleteBehavior.Restrict);
-            e.HasOne(x => x.Rol).WithMany().HasForeignKey(x => x.RolId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Objeto).WithOne().HasForeignKey<Usuario>(x => x.ObjetoGuid).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Rol).WithMany().HasForeignKey(x => x.RolGuid).OnDelete(DeleteBehavior.Restrict);
         });
 
         model.Entity<HistoricoPassword>(e =>
@@ -170,6 +171,141 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
         });
     }
 
+    private static void ConfigurarRoles(ModelBuilder model)
+    {
+        model.Entity<Rol>(e =>
+        {
+            e.ToTable("roles");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Nombre).HasMaxLength(50);
+            e.Property(x => x.Descripcion).HasMaxLength(255);
+            e.HasIndex(x => x.Codigo).IsUnique();
+            e.HasIndex(x => x.Nombre).IsUnique();
+            e.HasMany(x => x.Permisos).WithMany().UsingEntity<RolPermiso>(
+                r => r.HasOne<PermisoRegistrado>().WithMany().HasForeignKey(x => x.PermisoGuid),
+                r => r.HasOne<Rol>().WithMany().HasForeignKey(x => x.RolGuid),
+                r => r.ToTable("roles_permisos").HasKey(x => new { x.RolGuid, x.PermisoGuid }));
+        });
+
+        model.Entity<PermisoRegistrado>(e =>
+        {
+            e.ToTable("permisos");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Descripcion).HasMaxLength(255);
+            e.HasIndex(x => x.Codigo).IsUnique();
+        });
+    }
+
+    private static void ConfigurarOrganizacion(ModelBuilder model)
+    {
+        model.Entity<TipoObjeto>(e =>
+        {
+            e.ToTable("tipos_objeto");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Codigo).HasMaxLength(50);
+            e.Property(x => x.Nombre).HasMaxLength(100);
+            e.HasIndex(x => x.Codigo).IsUnique();
+            e.HasMany(x => x.Padres).WithOne().HasForeignKey(x => x.TipoGuid).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<PadrePermitido>(e =>
+        {
+            e.ToTable("tipos_objeto_padres");
+            e.HasKey(x => new { x.TipoGuid, x.PadreGuid });
+            e.HasOne<TipoObjeto>().WithMany().HasForeignKey(x => x.PadreGuid).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<Objeto>(e =>
+        {
+            e.ToTable("objetos");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Nombre).HasMaxLength(Objeto.NombreMaximo);
+            e.Property(x => x.Sistema).HasMaxLength(Objeto.SistemaMaximo);
+            e.HasOne(x => x.Tipo).WithMany().HasForeignKey(x => x.TipoGuid).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Padre).WithMany().HasForeignKey(x => x.PadreGuid).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerGuid).OnDelete(DeleteBehavior.SetNull);
+            e.Ignore(x => x.EmpresaMasCercana);
+        });
+
+        model.Entity<Empresa>(e =>
+        {
+            e.ToTable("empresas");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.RazonSocial).HasMaxLength(Empresa.RazonSocialMaximo);
+            e.HasIndex(x => x.IdentificadorFiscal).IsUnique();
+            e.HasOne(x => x.Objeto).WithOne().HasForeignKey<Empresa>(x => x.ObjetoGuid).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<Acceso>(e =>
+        {
+            e.ToTable("accesos");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.HasIndex(x => new { x.UsuarioGuid, x.ObjetoGuid, x.RolGuid }).IsUnique();
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Objeto).WithMany().HasForeignKey(x => x.ObjetoGuid).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Rol).WithMany().HasForeignKey(x => x.RolGuid).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<Aplicacion>(e =>
+        {
+            e.ToTable("aplicaciones");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Nombre).HasMaxLength(Aplicacion.NombreMaximo);
+            e.Property(x => x.ClientId).HasMaxLength(100);
+            e.HasIndex(x => x.ClientId).IsUnique();
+        });
+
+        model.Entity<EmpresaAplicacion>(e =>
+        {
+            e.ToTable("empresas_aplicaciones");
+            e.HasKey(x => new { x.EmpresaGuid, x.AplicacionGuid });
+            e.HasOne<Empresa>().WithMany().HasForeignKey(x => x.EmpresaGuid).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Aplicacion>().WithMany().HasForeignKey(x => x.AplicacionGuid).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    private static void ConfigurarProveedores(ModelBuilder model)
+    {
+        model.Entity<ProveedorSso>(e =>
+        {
+            e.ToTable("proveedores_sso");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Issuer).HasMaxLength(ProveedorSso.IssuerMaximo);
+            e.Property(x => x.ClientId).HasMaxLength(ProveedorSso.ClientIdMaximo);
+            e.HasIndex(x => x.Issuer).IsUnique();
+            e.HasOne(x => x.Objeto).WithOne().HasForeignKey<ProveedorSso>(x => x.ObjetoGuid).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<IdentidadSso>(e =>
+        {
+            e.ToTable("identidades_sso");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Subject).HasMaxLength(IdentidadSso.SubjectMaximo);
+            e.HasIndex(x => new { x.ProveedorGuid, x.Subject }).IsUnique();
+            e.HasOne(x => x.Objeto).WithMany().HasForeignKey(x => x.ObjetoGuid).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Proveedor).WithMany().HasForeignKey(x => x.ProveedorGuid).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<TokenSso>(e =>
+        {
+            e.ToTable("tokens_sso");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.HasIndex(x => x.Hash).IsUnique();
+            e.HasOne(x => x.Identidad).WithMany().HasForeignKey(x => x.IdentidadGuid).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         ActualizarFechas();
@@ -198,5 +334,6 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
         v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
 
     private sealed class NombreUsuarioConverter() : ValueConverter<NombreUsuario, string>(v => v.Valor, v => NombreUsuario.Restaurar(v));
+    private sealed class IdentificadorFiscalConverter() : ValueConverter<IdentificadorFiscal, string>(v => v.Valor, v => IdentificadorFiscal.Restaurar(v));
     private sealed class EmailConverter() : ValueConverter<Email, string>(v => v.Valor, v => Email.Restaurar(v));
 }

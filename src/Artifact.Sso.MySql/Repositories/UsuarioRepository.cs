@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Artifact.Sso.MySql.Context;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
@@ -8,10 +9,10 @@ namespace Artifact.Sso.MySql.Repositories;
 
 public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
 {
-    private IQueryable<Usuario> Completos => db.Usuarios.Include(u => u.Objeto).Include(u => u.Rol);
+    private IQueryable<Usuario> Completos => db.Usuarios.Include(u => u.Objeto).Include(u => u.Rol.Permisos);
 
     public Task<Usuario?> ObtenerAsync(Guid guid, CancellationToken ct = default) =>
-        Completos.SingleOrDefaultAsync(u => u.Guid == guid, ct);
+        BuscarAsync(u => u.Guid == guid, ct);
 
     public Task<Usuario?> BuscarPorLoginAsync(string identificador, CancellationToken ct = default)
     {
@@ -20,37 +21,42 @@ public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
         if (valor.Contains('@'))
         {
             var email = Email.Restaurar(valor);
-            return Completos.SingleOrDefaultAsync(u => u.Email == email, ct);
+            return BuscarAsync(u => u.Email == email, ct);
         }
         var nombre = NombreUsuario.Restaurar(valor);
-        return Completos.SingleOrDefaultAsync(u => u.NombreUsuario == nombre, ct);
+        return BuscarAsync(u => u.NombreUsuario == nombre, ct);
     }
 
     public Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, CancellationToken ct = default)
     {
         var hash = Secretos.Hash(apiSecret);
         var ahora = DateTime.UtcNow;
-        return Completos.SingleOrDefaultAsync(u => u.ApiSecretHash == hash && u.ApiSecretExpira > ahora, ct);
+        return BuscarAsync(u => u.ApiSecretHash == hash && u.ApiSecretExpira > ahora, ct);
     }
 
     public Task<bool> ExisteAsync(NombreUsuario nombreUsuario, Email email, CancellationToken ct = default) =>
         db.Usuarios.AnyAsync(u => u.NombreUsuario == nombreUsuario || u.Email == email, ct);
 
     public Task<bool> HayAdministradorAsync(CancellationToken ct = default) =>
-        db.Usuarios.AnyAsync(u => u.RolId == Rol.AdminId, ct);
+        db.Usuarios.AnyAsync(u => u.Rol.Codigo == CodigoRol.Admin, ct);
 
-    public async Task<IReadOnlyList<Usuario>> ListarAsync(string? texto, int cantidad, CancellationToken ct = default)
+    public async Task<IReadOnlyList<Usuario>> ListarAsync(string? texto, int cantidad, IReadOnlyCollection<Guid>? ramas = null, CancellationToken ct = default)
     {
-        var usuarios = db.Usuarios.FromSql($"SELECT * FROM `usuarios`");
+        IQueryable<Usuario> usuarios = db.Usuarios;
         if (texto?.Trim() is { Length: > 0 } inicio)
         {
             var patron = inicio.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
             usuarios = db.Usuarios.FromSql($"SELECT * FROM `usuarios` WHERE `NombreUsuario` LIKE {patron} OR `Email` LIKE {patron}");
         }
+        if (ramas is not null)
+        {
+            var objetos = db.Ramas(ramas);
+            usuarios = usuarios.Where(u => objetos.Any(o => o.Guid == u.ObjetoGuid));
+        }
         return await usuarios.Include(u => u.Objeto).Include(u => u.Rol).AsNoTracking().OrderBy(u => u.FechaCreado).Take(cantidad).ToListAsync(ct);
     }
 
-    public async Task<IReadOnlyList<Rol>> RolesAsync(CancellationToken ct = default) => await db.Roles.AsNoTracking().OrderBy(r => r.Id).ToListAsync(ct);
+    public async Task<IReadOnlyList<Rol>> RolesAsync(CancellationToken ct = default) => await db.Roles.Include(r => r.Permisos).OrderBy(r => r.Guid).ToListAsync(ct);
 
     public async Task<IReadOnlyList<string>> UltimosPasswordHashAsync(Guid guid, int cantidad, CancellationToken ct = default) =>
         await db.HistoricoPasswords.Where(h => h.UsuarioGuid == guid)
@@ -81,5 +87,12 @@ public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
         {
             throw new UsuarioDuplicadoException(ex);
         }
+    }
+
+    private async Task<Usuario?> BuscarAsync(Expression<Func<Usuario, bool>> condicion, CancellationToken ct)
+    {
+        var usuario = await Completos.SingleOrDefaultAsync(condicion, ct);
+        await db.CargarLinajeAsync(usuario?.Objeto, ct);
+        return usuario;
     }
 }
