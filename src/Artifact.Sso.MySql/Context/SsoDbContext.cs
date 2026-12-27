@@ -1,7 +1,7 @@
-using Artifact.Sso.MySql.Entities;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Sso.Domain;
 
 namespace Artifact.Sso.MySql.Context;
 
@@ -19,8 +19,12 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
     public DbSet<CodigoRecuperacion> CodigosRecuperacion => Set<CodigoRecuperacion>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
-    protected override void ConfigureConventions(ModelConfigurationBuilder builder) =>
+    protected override void ConfigureConventions(ModelConfigurationBuilder builder)
+    {
         builder.Properties<DateTime>().HaveConversion<UtcConverter>();
+        builder.Properties<NombreUsuario>().HaveConversion<NombreUsuarioConverter>().HaveMaxLength(NombreUsuario.LongitudMaxima);
+        builder.Properties<Email>().HaveConversion<EmailConverter>().HaveMaxLength(Email.LongitudMaxima);
+    }
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -37,8 +41,8 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
             e.ToTable("objetos");
             e.HasKey(x => x.Id);
             e.HasAlternateKey(x => x.Guid);
-            e.Property(x => x.Empresa).HasMaxLength(150);
-            e.Property(x => x.Sistema).HasMaxLength(100);
+            e.Property(x => x.Empresa).HasMaxLength(Objeto.EmpresaMaximo);
+            e.Property(x => x.Sistema).HasMaxLength(Objeto.SistemaMaximo);
             e.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerGuid).OnDelete(DeleteBehavior.SetNull);
         });
 
@@ -47,8 +51,6 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
             e.ToTable("usuarios");
             e.HasKey(x => x.Guid);
             e.Property(x => x.Guid).ValueGeneratedNever();
-            e.Property(x => x.NombreUsuario).HasMaxLength(64);
-            e.Property(x => x.Email).HasMaxLength(254);
             e.Property(x => x.PasswordHash).HasMaxLength(255);
             e.Property(x => x.ApiSecretHash).HasMaxLength(64);
             e.Property(x => x.TotpSecreto).HasMaxLength(512);
@@ -90,7 +92,7 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
         {
             e.ToTable("alertas");
             e.Property(x => x.Ip).HasMaxLength(45);
-            e.Property(x => x.Detalle).HasMaxLength(500);
+            e.Property(x => x.Detalle).HasMaxLength(Alerta.DetalleMaximo);
             e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -119,8 +121,8 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
         var ahora = DateTime.UtcNow;
         foreach (var entrada in ChangeTracker.Entries<IFechable>())
         {
-            if (entrada.State == EntityState.Added) entrada.Entity.FechaCreado = ahora;
-            if (entrada.State is EntityState.Added or EntityState.Modified) entrada.Entity.FechaModificado = ahora;
+            if (entrada.State == EntityState.Added) entrada.Property(nameof(IFechable.FechaCreado)).CurrentValue = ahora;
+            if (entrada.State is EntityState.Added or EntityState.Modified) entrada.Property(nameof(IFechable.FechaModificado)).CurrentValue = ahora;
         }
     }
 
@@ -128,4 +130,7 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
     private sealed class UtcConverter() : ValueConverter<DateTime, DateTime>(
         v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
         v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+    private sealed class NombreUsuarioConverter() : ValueConverter<NombreUsuario, string>(v => v.Valor, v => NombreUsuario.Restaurar(v));
+    private sealed class EmailConverter() : ValueConverter<Email, string>(v => v.Valor, v => Email.Restaurar(v));
 }

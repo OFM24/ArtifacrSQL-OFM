@@ -1,6 +1,4 @@
-using Artifact.Sso.MySql.Entities;
-
-namespace Artifact.Sso.MySql.Repositories;
+namespace Sso.Domain.Puertos;
 
 public interface IUsuarioRepository
 {
@@ -11,7 +9,7 @@ public interface IUsuarioRepository
     Task<Usuario?> BuscarPorLoginAsync(string identificador, CancellationToken ct = default);
 
     Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, CancellationToken ct = default);
-    Task<bool> ExisteAsync(string nombreUsuario, string email, CancellationToken ct = default);
+    Task<bool> ExisteAsync(NombreUsuario nombreUsuario, Email email, CancellationToken ct = default);
     Task<bool> HayAdministradorAsync(CancellationToken ct = default);
     Task<IReadOnlyList<string>> UltimosPasswordHashAsync(Guid guid, int cantidad, CancellationToken ct = default);
 
@@ -21,5 +19,6 @@ public interface IUsuarioRepository
     void Agregar(Usuario usuario);
     void AgregarHistorico(Usuario usuario);
     void Auditar(Guid? usuarioGuid, ResultadoAcceso resultado, string? ip);
+    /// <exception cref="UsuarioDuplicadoException">El nombre o el email ya existen.</exception>
     Task GuardarAsync(CancellationToken ct = default);
 }

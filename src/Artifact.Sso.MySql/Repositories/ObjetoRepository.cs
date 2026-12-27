@@ -1,17 +1,9 @@
 using Artifact.Sso.MySql.Context;
-using Artifact.Sso.MySql.Entities;
 using Microsoft.EntityFrameworkCore;
+using Sso.Domain;
+using Sso.Domain.Puertos;
 
 namespace Artifact.Sso.MySql.Repositories;
-
-public interface IObjetoRepository
-{
-    Task<Objeto?> ObtenerAsync(int id, CancellationToken ct = default);
-    Task<Objeto?> ObtenerAsync(Guid guid, CancellationToken ct = default);
-    Task<IReadOnlyList<Objeto>> ListarPorEmpresaAsync(string empresa, CancellationToken ct = default);
-    void Agregar(Objeto objeto);
-    Task GuardarAsync(CancellationToken ct = default);
-}
 
 public class ObjetoRepository(SsoDbContext db) : IObjetoRepository
 {

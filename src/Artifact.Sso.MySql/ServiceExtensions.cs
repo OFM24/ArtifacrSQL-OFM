@@ -1,12 +1,12 @@
 using Artifact.Sso.MySql.Context;
 using Artifact.Sso.MySql.Migrations;
 using Artifact.Sso.MySql.Repositories;
-using Artifact.Sso.MySql.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MySqlConnector;
+using Sso.Domain.Puertos;
 
 namespace Artifact.Sso.MySql;
 
@@ -36,7 +36,6 @@ public static class ServiceExtensions
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
         services.AddScoped<IObjetoRepository, ObjetoRepository>();
         services.AddScoped<ISeguridadRepository, SeguridadRepository>();
-        services.AddSingleton<PasswordService>();
         services.AddSingleton(new DataBaseInitializer(cadena));
         return services;
     }

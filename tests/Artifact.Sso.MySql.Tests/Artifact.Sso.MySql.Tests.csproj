@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\Sso.Domain.Tests\Estado.cs" Link="Estado.cs" />
     <ProjectReference Include="..\..\src\Artifact.Sso.MySql\Artifact.Sso.MySql.csproj" />
   </ItemGroup>
 </Project>

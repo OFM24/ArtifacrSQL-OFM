@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Sin dependencias a propósito: el dominio no conoce la base de datos ni la web. Un test lo comprueba. -->
+  <PropertyGroup>
+    <PackageId>Sso.Domain</PackageId>
+    <Version>0.2.0</Version>
+    <Description>Modelo de dominio del SSO y puertos de persistencia.</Description>
+  </PropertyGroup>
+</Project>
