@@ -1,6 +1,13 @@
 # ArtifacrSQL-OFM
 
-Librería `Artifact.Sso.MySql`: modelo de dominio del SSO, acceso a MySQL 8 con EF Core y scripts para crear las tablas. La usa [SSO-OFM](https://github.com/OFM24/SSO-OFM).
+Dominio del SSO y su adaptador de MySQL 8. Los usa [SSO-OFM](https://github.com/OFM24/SSO-OFM).
+
+| Proyecto | Contenido |
+| --- | --- |
+| `Sso.Domain` | Entidades, objetos de valor (`Email`, `NombreUsuario`), reglas e interfaces de repositorio. Sin dependencias |
+| `Artifact.Sso.MySql` | Implementa esas interfaces con EF Core y contiene los scripts de las tablas |
+
+El estado de una entidad solo cambia con sus métodos (`usuario.Bloquear()`, `usuario.Verificar()`...). Los contadores de fallos y el consumo de códigos son operaciones atómicas del repositorio: hacerlo en memoria permitiría saltarse los límites con peticiones simultáneas.
 
 ## Modelo
 
