@@ -37,6 +37,10 @@ public static class ServiceExtensions
         services.AddScoped<IObjetoRepository, ObjetoRepository>();
         services.AddScoped<ISeguridadRepository, SeguridadRepository>();
         services.AddScoped<ITokenRepository, TokenRepository>();
+        services.AddScoped<IAuditoriaRepository, AuditoriaRepository>(); // La aplicación aporta ISelloAuditoria.
+        services.AddScoped<IRolRepository, RolRepository>();
+        services.AddScoped<IPasskeyRepository, PasskeyRepository>();
+        services.AddScoped<IAvisoCierreRepository, AvisoCierreRepository>();
         services.AddSingleton(new DataBaseInitializer(cadena));
         return services;
     }

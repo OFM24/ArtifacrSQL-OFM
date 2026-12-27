@@ -17,10 +17,13 @@ public class ArquitecturaTests
     [Fact]
     public void El_estado_de_las_entidades_no_se_puede_cambiar_desde_fuera()
     {
-        var abiertas = typeof(Usuario).Assembly.GetExportedTypes().Where(t => !typeof(ContextoAcceso).IsAssignableFrom(t))
-            .SelectMany(t => t.GetProperties()).Where(p => p.SetMethod?.IsPublic == true && p.DeclaringType!.Assembly == typeof(Usuario).Assembly).Select(p => $"{p.DeclaringType!.Name}.{p.Name}");
+        var abiertas = typeof(Usuario).Assembly.GetExportedTypes()
+            .SelectMany(t => t.GetProperties()).Where(p => p.SetMethod?.IsPublic == true && !SoloAlCrear(p) && p.DeclaringType!.Assembly == typeof(Usuario).Assembly).Select(p => $"{p.DeclaringType!.Name}.{p.Name}");
         Assert.Empty(abiertas);
     }
+
+    /// <summary>Las propiedades "init" de los records son inmutables.</summary>
+    private static bool SoloAlCrear(System.Reflection.PropertyInfo p) => p.SetMethod!.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
 
     private static string Ruta([CallerFilePath] string ruta = "") => ruta;
 }

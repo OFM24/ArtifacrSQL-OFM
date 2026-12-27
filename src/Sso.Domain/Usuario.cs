@@ -63,10 +63,11 @@ public class Usuario : IFechable
     public ResultadoAcceso ComprobarAcceso(DateTime ahoraUtc)
     {
         if (Blocked) return ResultadoAcceso.Bloqueado;
-        if (BloqueadoHasta > ahoraUtc) return ResultadoAcceso.BloqueoTemporal;
         if (!Objeto.Enabled) return ResultadoAcceso.ObjetoDeshabilitado;
         if (!Verificado) return ResultadoAcceso.NoVerificado;
         if (ahoraUtc < PasswordInicio || ahoraUtc >= PasswordFin) return ResultadoAcceso.PasswordNoVigente;
+        // El último: las sesiones abiertas lo toleran, y no debe ocultarles los motivos anteriores.
+        if (BloqueadoHasta > ahoraUtc) return ResultadoAcceso.BloqueoTemporal;
         return ResultadoAcceso.Permitido;
     }
 
@@ -87,6 +88,16 @@ public class Usuario : IFechable
         IntentosFallidos = 0;
         InvalidarSesiones();
     }
+
+    /// <summary>Misma contraseña con un algoritmo o parámetros más fuertes: no afecta a su vigencia ni a las sesiones.</summary>
+    public void RenovarHash(string hash)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(hash);
+        PasswordHash = hash;
+    }
+
+    /// <summary>Cambia el rol global. Las sesiones abiertas lo aplican en su siguiente petición.</summary>
+    public void CambiarRol(int rolId) => RolId = rolId;
 
     /// <summary>Un administrador da por buena la cuenta.</summary>
     public void Verificar()

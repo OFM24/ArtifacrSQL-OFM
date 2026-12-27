@@ -164,4 +164,30 @@ public class ReglasTests
         usuario.Bloquear();
         Assert.False(usuario.PuedeUsarTokens);
     }
+
+    [Fact]
+    public void El_bloqueo_temporal_no_oculta_motivos_mas_graves()
+    {
+        var usuario = Valido().Con(nameof(Usuario.BloqueadoHasta), Ahora.AddMinutes(1));
+        usuario.Objeto.Deshabilitar();
+        Assert.Equal(ResultadoAcceso.ObjetoDeshabilitado, usuario.ComprobarAcceso(Ahora));
+    }
+
+    [Fact]
+    public void Cada_evento_de_auditoria_se_sella_con_el_anterior()
+    {
+        static string Sellar(string contenido) => Secretos.Hash("clave" + contenido);
+        var evento = new EventoAuditoria(TipoEvento.Acceso, Guid.NewGuid(), Ahora.AddTicks(7), "10.0.0.1", new string('x', 300), null, ResultadoAcceso.Permitido);
+        evento.Sellar(1, "previo", Sellar);
+        Assert.Equal((0, 255), (evento.Fecha.Ticks % 10, evento.Dispositivo!.Length));
+        Assert.True(evento.EsAutentico("previo", Sellar));
+        Assert.False(evento.EsAutentico("otro", Sellar));
+        Assert.False(evento.Con(nameof(evento.Ip), "10.0.0.2").EsAutentico("previo", Sellar));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("con espacio")]
+    [InlineData("rol,otro")]
+    public void Un_rol_de_aplicacion_solo_admite_nombres_simples(string nombre) => Assert.Throws<DominioException>(() => new RolAplicacion("app", nombre));
 }

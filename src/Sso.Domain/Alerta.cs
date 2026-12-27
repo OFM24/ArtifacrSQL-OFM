@@ -29,5 +29,7 @@ public enum TipoAlerta
     AtaqueMasivo = 3,
     MfaModificado = 4,
     PasswordCambiada = 5,
-    TokenCreado = 6
+    TokenCreado = 6,
+    RefreshTokenReutilizado = 7,
+    PasskeyModificada = 8
 }

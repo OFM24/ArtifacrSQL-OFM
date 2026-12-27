@@ -11,6 +11,10 @@ public interface IUsuarioRepository
     Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, CancellationToken ct = default);
     Task<bool> ExisteAsync(NombreUsuario nombreUsuario, Email email, CancellationToken ct = default);
     Task<bool> HayAdministradorAsync(CancellationToken ct = default);
+
+    /// <summary>Usuarios cuyo nombre o email empieza por el texto, con su objeto y su rol.</summary>
+    Task<IReadOnlyList<Usuario>> ListarAsync(string? texto, int cantidad, CancellationToken ct = default);
+    Task<IReadOnlyList<Rol>> RolesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<string>> UltimosPasswordHashAsync(Guid guid, int cantidad, CancellationToken ct = default);
 
     /// <summary>Suma un fallo de forma atómica y bloquea temporalmente al alcanzar el máximo. Devuelve true si bloqueó.</summary>
@@ -18,7 +22,6 @@ public interface IUsuarioRepository
 
     void Agregar(Usuario usuario);
     void AgregarHistorico(Usuario usuario);
-    void Auditar(Guid? usuarioGuid, ResultadoAcceso resultado, string? ip);
     /// <exception cref="UsuarioDuplicadoException">El nombre o el email ya existen.</exception>
     Task GuardarAsync(CancellationToken ct = default);
 }

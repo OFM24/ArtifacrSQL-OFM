@@ -12,8 +12,12 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Rol> Roles => Set<Rol>();
     public DbSet<HistoricoPassword> HistoricoPasswords => Set<HistoricoPassword>();
-    public DbSet<AuditoriaLogin> AuditoriaLogins => Set<AuditoriaLogin>();
-
+    public DbSet<EventoAuditoria> Auditoria => Set<EventoAuditoria>();
+    internal DbSet<CadenaAuditoria> CadenaAuditoria => Set<CadenaAuditoria>();
+    public DbSet<RolAplicacion> RolesAplicacion => Set<RolAplicacion>();
+    public DbSet<AsignacionRol> AsignacionesRol => Set<AsignacionRol>();
+    public DbSet<Passkey> Passkeys => Set<Passkey>();
+    public DbSet<ParticipanteSesion> ParticipantesSesion => Set<ParticipanteSesion>();
     public DbSet<SesionUsuario> Sesiones => Set<SesionUsuario>();
     public DbSet<Alerta> Alertas => Set<Alerta>();
     public DbSet<CodigoRecuperacion> CodigosRecuperacion => Set<CodigoRecuperacion>();
@@ -70,11 +74,60 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
             e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
         });
 
-        model.Entity<AuditoriaLogin>(e =>
+        model.Entity<EventoAuditoria>(e =>
         {
-            e.ToTable("auditoria_login");
+            e.ToTable("auditoria");
+            e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Ip).HasMaxLength(45);
-            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.SetNull);
+            e.Property(x => x.Dispositivo).HasMaxLength(255);
+            e.Property(x => x.Detalle).HasMaxLength(EventoAuditoria.DetalleMaximo);
+            e.Property(x => x.Sello).HasMaxLength(64);
+        });
+
+        model.Entity<CadenaAuditoria>(e =>
+        {
+            e.ToTable("auditoria_cadena");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Sello).HasMaxLength(64);
+            e.Property(x => x.Clave).HasMaxLength(1024);
+        });
+
+        model.Entity<RolAplicacion>(e =>
+        {
+            e.ToTable("roles_aplicacion");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.ClienteId).HasMaxLength(100);
+            e.Property(x => x.Nombre).HasMaxLength(RolAplicacion.NombreMaximo);
+            e.HasIndex(x => new { x.ClienteId, x.Nombre }).IsUnique();
+        });
+
+        model.Entity<AsignacionRol>(e =>
+        {
+            e.ToTable("usuarios_roles_aplicacion");
+            e.HasKey(x => new { x.UsuarioGuid, x.RolGuid });
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<RolAplicacion>().WithMany().HasForeignKey(x => x.RolGuid).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ParticipanteSesion>(e =>
+        {
+            e.ToTable("sesiones_clientes");
+            e.HasKey(x => new { x.SesionGuid, x.ClienteId });
+            e.Property(x => x.ClienteId).HasMaxLength(100);
+            e.HasOne<SesionUsuario>().WithMany().HasForeignKey(x => x.SesionGuid).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<Passkey>(e =>
+        {
+            e.ToTable("passkeys");
+            e.HasKey(x => x.Guid);
+            e.Property(x => x.Guid).ValueGeneratedNever();
+            e.Property(x => x.Nombre).HasMaxLength(Passkey.NombreMaximo);
+            e.Property(x => x.CredencialId).HasMaxLength(1023);
+            e.Property(x => x.ClavePublica).HasMaxLength(2048);
+            e.HasIndex(x => x.CredencialId).IsUnique();
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<SesionUsuario>(e =>

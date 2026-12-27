@@ -39,6 +39,19 @@ public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
     public Task<bool> HayAdministradorAsync(CancellationToken ct = default) =>
         db.Usuarios.AnyAsync(u => u.RolId == Rol.AdminId, ct);
 
+    public async Task<IReadOnlyList<Usuario>> ListarAsync(string? texto, int cantidad, CancellationToken ct = default)
+    {
+        var usuarios = db.Usuarios.FromSql($"SELECT * FROM `usuarios`");
+        if (texto?.Trim() is { Length: > 0 } inicio)
+        {
+            var patron = inicio.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            usuarios = db.Usuarios.FromSql($"SELECT * FROM `usuarios` WHERE `NombreUsuario` LIKE {patron} OR `Email` LIKE {patron}");
+        }
+        return await usuarios.Include(u => u.Objeto).Include(u => u.Rol).AsNoTracking().OrderBy(u => u.FechaCreado).Take(cantidad).ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<Rol>> RolesAsync(CancellationToken ct = default) => await db.Roles.AsNoTracking().OrderBy(r => r.Id).ToListAsync(ct);
+
     public async Task<IReadOnlyList<string>> UltimosPasswordHashAsync(Guid guid, int cantidad, CancellationToken ct = default) =>
         await db.HistoricoPasswords.Where(h => h.UsuarioGuid == guid)
             .OrderByDescending(h => h.Id).Take(cantidad).Select(h => h.PasswordHash).ToListAsync(ct);
@@ -57,8 +70,6 @@ public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
     public void Agregar(Usuario usuario) => db.Usuarios.Add(usuario);
 
     public void AgregarHistorico(Usuario usuario) => db.HistoricoPasswords.Add(new HistoricoPassword(usuario.Guid, usuario.PasswordHash, DateTime.UtcNow));
-
-    public void Auditar(Guid? usuarioGuid, ResultadoAcceso resultado, string? ip) => db.AuditoriaLogins.Add(new AuditoriaLogin(usuarioGuid, resultado, ip, DateTime.UtcNow));
 
     public async Task GuardarAsync(CancellationToken ct = default)
     {
