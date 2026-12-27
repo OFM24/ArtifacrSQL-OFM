@@ -9,6 +9,7 @@ using Artifact.Sso.MySql.Repositories;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
 using Sso.Domain;
+using Sso.Domain.Organizacion;
 using Sso.Domain.Puertos;
 using Sso.Domain.Tests;
 
@@ -16,26 +17,13 @@ namespace Artifact.Sso.MySql.Tests;
 
 public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
 {
-    private static Usuario Nuevo()
-    {
-        var nombre = "u" + Guid.NewGuid().ToString("N")[..12];
-        var usuario = Usuario.Registrar(NombreUsuario.Crear(nombre), Email.Crear(nombre + "@example.com"), "Acme");
-        usuario.EstablecerPassword("hash", DateTime.UtcNow, TimeSpan.FromDays(1));
-        return usuario;
-    }
-
-    private async Task<Usuario> GuardarAsync(Usuario usuario)
-    {
-        await using var db = bd.CrearContexto();
-        db.Add(usuario);
-        await db.SaveChangesAsync();
-        return usuario;
-    }
+    private static Usuario Nuevo() => Catalogo.NuevoUsuario("u" + Guid.NewGuid().ToString("N")[..12]);
+    private Task<Usuario> GuardarAsync(Usuario usuario) => bd.GuardarAsync(usuario);
 
     [Fact]
     public void Scripts_se_aplican_en_orden_y_una_sola_vez()
     {
-        Assert.Equal(["001", "002", "003", "004", "005", "006", "007", "008"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
+        Assert.Equal(["001", "002", "003", "004", "005", "006", "007", "008", "009", "010"], bd.ScriptsAplicados.Select(s => s.Split("Scripts.")[1][..3]));
         Assert.Empty(new DataBaseInitializer(bd.Cadena).Aplicar());
     }
 
@@ -64,8 +52,8 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         await using var db = bd.CrearContexto();
         var leido = await new UsuarioRepository(db).BuscarPorLoginAsync(usuario.Email.Valor.ToUpperInvariant());
         Assert.NotNull(leido);
-        Assert.Equal(leido.Objeto.Id, leido.ObjectId);
-        Assert.Equal(Rol.Usuario, leido.Rol.Nombre);
+        Assert.Equal(leido.Objeto.Guid, leido.ObjetoGuid);
+        Assert.Equal(CodigoRol.Usuario, leido.Rol.Codigo);
         Assert.Equal(DateTimeKind.Utc, leido.PasswordFin.Kind);
         Assert.InRange(leido.FechaCreado, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(1));
         Assert.NotNull(await new ObjetoRepository(db).ObtenerAsync(leido.Objeto.Guid));
@@ -74,7 +62,6 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
     [Theory]
     [InlineData("nombre")]
     [InlineData("email")]
-    [InlineData("guid de objeto")]
     [InlineData("objeto compartido")]
     public async Task Duplicados_se_rechazan(string caso)
     {
@@ -84,28 +71,16 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         {
             case "nombre": segundo.Con(nameof(Usuario.NombreUsuario), primero.NombreUsuario); break;
             case "email": segundo.Con(nameof(Usuario.Email), primero.Email); break;
-            case "guid de objeto": segundo.Objeto.Con(nameof(Objeto.Guid), primero.Objeto.Guid); break;
-            default: segundo.Con(nameof(Usuario.Objeto), null).Con(nameof(Usuario.ObjectId), primero.ObjectId); break;
+            default: segundo.Con(nameof(Usuario.Objeto), null).Con(nameof(Usuario.ObjetoGuid), primero.ObjetoGuid); break;
         }
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => GuardarAsync(segundo));
         Assert.Equal(MySqlErrorCode.DuplicateKeyEntry, Assert.IsType<MySqlException>(error.InnerException).ErrorCode);
 
         await using var db = bd.CrearContexto();
+        db.AttachRange(segundo.Rol, segundo.Objeto?.Tipo ?? Catalogo.TipoUsuario);
         var repo = new UsuarioRepository(db);
         repo.Agregar(segundo);
         await Assert.ThrowsAsync<UsuarioDuplicadoException>(() => repo.GuardarAsync()); // El adaptador no deja salir errores de MySQL.
-    }
-
-    [Fact]
-    public async Task Owner_referencia_a_un_usuario_y_queda_nulo_al_borrarlo()
-    {
-        var owner = await GuardarAsync(Nuevo());
-        var objeto = new Objeto(TipoObjeto.Recurso, "Acme", "X", owner.Guid);
-        await using var db = bd.CrearContexto();
-        db.Add(objeto);
-        await db.SaveChangesAsync();
-        await db.Usuarios.Where(u => u.Guid == owner.Guid).ExecuteDeleteAsync();
-        Assert.Null((await db.Objetos.AsNoTracking().SingleAsync(o => o.Id == objeto.Id)).OwnerGuid);
     }
 
     [Fact]

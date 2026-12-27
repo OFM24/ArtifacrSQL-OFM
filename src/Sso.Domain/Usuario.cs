@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Sso.Domain.Organizacion;
 
 namespace Sso.Domain;
 
@@ -7,12 +8,17 @@ public class Usuario : IFechable
 {
     private Usuario() { }
 
-    /// <summary>Cuenta nueva con su objeto. No puede acceder hasta que se llame a <see cref="EstablecerPassword"/>.</summary>
-    public static Usuario Registrar(NombreUsuario nombreUsuario, Email email, string empresa, int rolId = Rol.UsuarioId)
+    /// <summary>Cuenta nueva con su objeto. No puede acceder hasta que se llame a <see cref="EstablecerPassword"/> y se verifique.</summary>
+    /// <param name="tipo">El tipo <see cref="TiposObjeto.Usuario"/>.</param>
+    /// <param name="empresaSolicitada">La que dice el propio usuario: un administrador decide a cuál pertenece.</param>
+    public static Usuario Registrar(NombreUsuario nombreUsuario, Email email, TipoObjeto tipo, Rol rol, string? empresaSolicitada = null)
     {
-        var usuario = new Usuario { NombreUsuario = nombreUsuario, Email = email, RolId = rolId };
-        usuario.Objeto = new Objeto(TipoObjeto.Usuario, empresa, "SSO");
-        return usuario;
+        var objeto = new Objeto(tipo, nombreUsuario.Valor);
+        return new Usuario
+        {
+            NombreUsuario = nombreUsuario, Email = email, Rol = rol, RolGuid = rol.Guid, Objeto = objeto, ObjetoGuid = objeto.Guid,
+            EmpresaSolicitada = empresaSolicitada is null ? null : Texto.Obligatorio(empresaSolicitada, Empresa.RazonSocialMaximo, "La empresa")
+        };
     }
 
     public Guid Guid { get; private set; } = Guid.NewGuid();
@@ -28,13 +34,16 @@ public class Usuario : IFechable
     public string? ApiSecretHash { get; private set; }
     public DateTime? ApiSecretExpira { get; private set; }
 
-    /// <summary>Referencia a <see cref="Objeto.Id"/>.</summary>
-    public int ObjectId { get; private set; }
+    /// <summary>Su lugar en el árbol. Sin empresa es una raíz, y no puede entrar en ninguna aplicación.</summary>
+    public Guid ObjetoGuid { get; private set; }
     public Objeto Objeto { get; private set; } = null!;
 
-    public int RolId { get; private set; } = Rol.UsuarioId;
+    /// <summary>Texto que escribió al registrarse. No le da acceso a nada.</summary>
+    public string? EmpresaSolicitada { get; private set; }
+
+    /// <summary>Vale en su empresa y su rama, o en todo si es global.</summary>
+    public Guid RolGuid { get; private set; }
     public Rol Rol { get; private set; } = null!;
-    public bool EsAdministrador => RolId == Rol.AdminId;
 
     public DateTime? LastLogin { get; private set; }
     public bool Blocked { get; private set; }
@@ -59,11 +68,11 @@ public class Usuario : IFechable
     public DateTime FechaModificado { get; private set; }
 
     /// <summary>Indica si el estado de la cuenta permite acceder. No comprueba la contraseña.</summary>
-    /// <remarks>Requiere que <see cref="Objeto"/> esté cargado.</remarks>
+    /// <remarks>Requiere que <see cref="Objeto"/> y sus ascendientes estén cargados.</remarks>
     public ResultadoAcceso ComprobarAcceso(DateTime ahoraUtc)
     {
         if (Blocked) return ResultadoAcceso.Bloqueado;
-        if (!Objeto.Enabled) return ResultadoAcceso.ObjetoDeshabilitado;
+        if (!Objeto.EstaActivo) return ResultadoAcceso.ObjetoDeshabilitado;
         if (!Verificado) return ResultadoAcceso.NoVerificado;
         if (ahoraUtc < PasswordInicio || ahoraUtc >= PasswordFin) return ResultadoAcceso.PasswordNoVigente;
         // El último: las sesiones abiertas lo toleran, y no debe ocultarles los motivos anteriores.
@@ -75,8 +84,8 @@ public class Usuario : IFechable
     /// Los tokens de larga duración no dependen de la vigencia de la contraseña, que suele ser menor, ni del bloqueo temporal,
     /// que cualquiera puede provocar fallando el login.
     /// </summary>
-    /// <remarks>Requiere que <see cref="Objeto"/> esté cargado.</remarks>
-    public bool PuedeUsarTokens => !Blocked && Verificado && Objeto.Enabled;
+    /// <remarks>Requiere que <see cref="Objeto"/> y sus ascendientes estén cargados.</remarks>
+    public bool PuedeUsarTokens => !Blocked && Verificado && Objeto.EstaActivo;
 
     public void EstablecerPassword(string hash, DateTime inicioUtc, TimeSpan vigencia)
     {
@@ -96,8 +105,15 @@ public class Usuario : IFechable
         PasswordHash = hash;
     }
 
-    /// <summary>Cambia el rol global. Las sesiones abiertas lo aplican en su siguiente petición.</summary>
-    public void CambiarRol(int rolId) => RolId = rolId;
+    /// <summary>Las sesiones abiertas lo aplican en su siguiente petición.</summary>
+    public void CambiarRol(Rol rol) => (Rol, RolGuid) = (rol, rol.Guid);
+
+    /// <summary>Lo cuelga de una empresa o de una de sus unidades.</summary>
+    public void AsignarA(Objeto destino)
+    {
+        Objeto.MoverA(destino);
+        EmpresaSolicitada = null;
+    }
 
     /// <summary>Un administrador da por buena la cuenta.</summary>
     public void Verificar()
@@ -188,5 +204,8 @@ public enum ResultadoAcceso
     MfaInvalido = 8,
 
     /// <summary>El rol exige un segundo factor y el usuario aún no lo ha configurado.</summary>
-    MfaPorActivar = 9
+    MfaPorActivar = 9,
+
+    /// <summary>La empresa del usuario no tiene asignada la aplicación.</summary>
+    AplicacionNoAsignada = 10
 }

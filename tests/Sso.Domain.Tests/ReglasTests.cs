@@ -1,3 +1,5 @@
+using static Sso.Domain.Tests.Catalogo;
+
 namespace Sso.Domain.Tests;
 
 public class ReglasTests
@@ -6,7 +8,7 @@ public class ReglasTests
 
     private static Usuario Valido()
     {
-        var usuario = Usuario.Registrar(NombreUsuario.Crear("ana"), Email.Crear("ana@example.com"), "E");
+        var usuario = Usuario.Registrar(NombreUsuario.Crear("ana"), Email.Crear("ana@example.com"), TipoUsuario, RolUsuario);
         usuario.EstablecerPassword("hash", Ahora.AddDays(-1), TimeSpan.FromDays(2));
         usuario.Verificar();
         return usuario;
@@ -95,13 +97,13 @@ public class ReglasTests
     [Fact]
     public void Una_cuenta_nueva_no_puede_acceder_sin_verificar_ni_sin_password()
     {
-        var usuario = Usuario.Registrar(NombreUsuario.Crear("ana"), Email.Crear("ana@example.com"), " Acme ");
-        Assert.Equal(("Acme", false, false), (usuario.Objeto.Empresa, usuario.Verificado, usuario.EsAdministrador));
+        var usuario = Usuario.Registrar(NombreUsuario.Crear("ana"), Email.Crear("ana@example.com"), TipoUsuario, RolUsuario, " Acme ");
+        Assert.Equal(("Acme", null, false), (usuario.EmpresaSolicitada, usuario.Objeto.EmpresaMasCercana, usuario.Verificado)); // Decirlo no basta para pertenecer.
         Assert.Equal(ResultadoAcceso.NoVerificado, usuario.ComprobarAcceso(Ahora));
         usuario.Verificar();
         Assert.True(usuario.Objeto.Validated);
         Assert.Equal(ResultadoAcceso.PasswordNoVigente, usuario.ComprobarAcceso(Ahora));
-        Assert.Throws<DominioException>(() => Usuario.Registrar(usuario.NombreUsuario, usuario.Email, "  "));
+        Assert.Throws<DominioException>(() => Usuario.Registrar(usuario.NombreUsuario, usuario.Email, TipoUsuario, RolUsuario, "  "));
     }
 
     [Fact]
