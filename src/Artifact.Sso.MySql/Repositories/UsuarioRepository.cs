@@ -27,11 +27,10 @@ public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
         return BuscarAsync(u => u.NombreUsuario == nombre, ct);
     }
 
-    public Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, CancellationToken ct = default)
+    public Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, DateTime ahoraUtc, CancellationToken ct = default)
     {
         var hash = Secretos.Hash(apiSecret);
-        var ahora = DateTime.UtcNow;
-        return BuscarAsync(u => u.ApiSecretHash == hash && u.ApiSecretExpira > ahora, ct);
+        return BuscarAsync(u => u.ApiSecretHash == hash && u.ApiSecretExpira > ahoraUtc, ct);
     }
 
     public Task<bool> ExisteAsync(NombreUsuario nombreUsuario, Email email, CancellationToken ct = default) =>
@@ -75,7 +74,7 @@ public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
 
     public void Agregar(Usuario usuario) => db.Usuarios.Add(usuario);
 
-    public void AgregarHistorico(Usuario usuario) => db.HistoricoPasswords.Add(new HistoricoPassword(usuario.Guid, usuario.PasswordHash, DateTime.UtcNow));
+    public void AgregarHistorico(Usuario usuario, DateTime ahoraUtc) => db.HistoricoPasswords.Add(new HistoricoPassword(usuario.Guid, usuario.PasswordHash, ahoraUtc));
 
     public async Task GuardarAsync(CancellationToken ct = default)
     {

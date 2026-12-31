@@ -16,9 +16,9 @@ public class PasskeyRepository(SsoDbContext db) : IPasskeyRepository
     public async Task<IReadOnlyList<Passkey>> DeUsuarioAsync(Guid usuario, CancellationToken ct = default) =>
         await db.Passkeys.AsNoTracking().Where(p => p.UsuarioGuid == usuario).OrderBy(p => p.FechaCreado).ToListAsync(ct);
 
-    public async Task<bool> RegistrarUsoAsync(Guid passkey, long contador, CancellationToken ct = default) =>
+    public async Task<bool> RegistrarUsoAsync(Guid passkey, long contador, DateTime ahoraUtc, CancellationToken ct = default) =>
         await db.Passkeys.Where(p => p.Guid == passkey && (p.Contador < contador || (p.Contador == 0 && contador == 0)))
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.UltimoUso, DateTime.UtcNow).SetProperty(p => p.Contador, contador), ct) == 1;
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.UltimoUso, ahoraUtc).SetProperty(p => p.Contador, contador), ct) == 1;
 
     public async Task<bool> BorrarAsync(Guid passkey, Guid usuario, CancellationToken ct = default) =>
         await db.Passkeys.Where(p => p.Guid == passkey && p.UsuarioGuid == usuario).ExecuteDeleteAsync(ct) == 1;

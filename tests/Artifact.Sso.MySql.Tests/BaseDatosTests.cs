@@ -126,7 +126,7 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
 
         Assert.Equal(1, await ExitosAsync(r => r.ConsumirPasoTotpAsync(usuario.Guid, 100)));
         Assert.Equal(0, await ExitosAsync(r => r.ConsumirPasoTotpAsync(usuario.Guid, 99)));
-        Assert.Equal(1, await ExitosAsync(r => r.ConsumirCodigoRecuperacionAsync(usuario.Guid, "a")));
+        Assert.Equal(1, await ExitosAsync(r => r.ConsumirCodigoRecuperacionAsync(usuario.Guid, "a", DateTime.UtcNow)));
         await using var final = bd.CrearContexto();
         Assert.Equal(1, await new SeguridadRepository(final).CodigosDisponiblesAsync(usuario.Guid));
     }
@@ -149,9 +149,9 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         Assert.Equal((true, true), await repo.ComprobarOrigenAsync(usuario.Guid, null, "10.0.0.0/24"));
         Assert.Equal((true, false), await repo.ComprobarOrigenAsync(usuario.Guid, null, null));
 
-        Assert.False(await repo.CerrarSesionAsync(una.Guid, Guid.NewGuid())); // Otro usuario no puede cerrarla.
-        Assert.Equal(1, await repo.CerrarSesionesAsync(usuario.Guid, excepto: una.Guid));
-        Assert.Equal(una.Guid, Assert.Single(await repo.SesionesActivasAsync(usuario.Guid)).Guid);
+        Assert.False(await repo.CerrarSesionAsync(una.Guid, Guid.NewGuid(), DateTime.UtcNow)); // Otro usuario no puede cerrarla.
+        Assert.Equal(1, await repo.CerrarSesionesAsync(usuario.Guid, DateTime.UtcNow, excepto: una.Guid));
+        Assert.Equal(una.Guid, Assert.Single(await repo.SesionesActivasAsync(usuario.Guid, DateTime.UtcNow)).Guid);
     }
 
     [Fact]
@@ -166,11 +166,11 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         repo.Agregar(antiguo);
         await repo.GuardarAsync();
         Assert.Equal(vigente.Guid, (await repo.BuscarPorHashAsync(Secretos.Hash(valor)))!.Guid);
-        Assert.Equal(vigente.Guid, Assert.Single(await repo.VigentesAsync(usuario.Guid)).Guid);
+        Assert.Equal(vigente.Guid, Assert.Single(await repo.VigentesAsync(usuario.Guid, DateTime.UtcNow)).Guid);
         Assert.Equal(1, await repo.BorrarAnterioresAsync(DateTime.UtcNow.AddDays(-180)));
-        Assert.False(await repo.RevocarAsync(vigente.Guid, Guid.NewGuid()));
-        Assert.True(await repo.RevocarAsync(vigente.Guid, usuario.Guid));
-        Assert.Empty(await repo.VigentesAsync(usuario.Guid));
+        Assert.False(await repo.RevocarAsync(vigente.Guid, Guid.NewGuid(), DateTime.UtcNow));
+        Assert.True(await repo.RevocarAsync(vigente.Guid, usuario.Guid, DateTime.UtcNow));
+        Assert.Empty(await repo.VigentesAsync(usuario.Guid, DateTime.UtcNow));
     }
 
     [Fact]
@@ -196,8 +196,8 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         await GuardarAsync(caducado);
         await using var db = bd.CrearContexto();
         var repo = new UsuarioRepository(db);
-        Assert.Equal(vigente.Guid, (await repo.BuscarPorApiSecretAsync(secretoVigente))?.Guid);
-        Assert.Null(await repo.BuscarPorApiSecretAsync(secretoCaducado));
+        Assert.Equal(vigente.Guid, (await repo.BuscarPorApiSecretAsync(secretoVigente, DateTime.UtcNow))?.Guid);
+        Assert.Null(await repo.BuscarPorApiSecretAsync(secretoCaducado, DateTime.UtcNow));
     }
 
     [Theory]
@@ -318,9 +318,9 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         var repo = new AvisoCierreRepository(db);
         await repo.RegistrarParticipanteAsync(sesion.Guid, "avisada");
         await repo.RegistrarParticipanteAsync(sesion.Guid, "avisada");
-        Assert.Empty(await repo.PendientesAsync(5, 10)); // Sigue abierta.
-        await new SeguridadRepository(db).CerrarSesionAsync(sesion.Guid, usuario.Guid);
-        var aviso = Assert.Single(await repo.PendientesAsync(5, 10));
+        Assert.Empty(await repo.PendientesAsync(5, 10, DateTime.UtcNow)); // Sigue abierta.
+        await new SeguridadRepository(db).CerrarSesionAsync(sesion.Guid, usuario.Guid, DateTime.UtcNow);
+        var aviso = Assert.Single(await repo.PendientesAsync(5, 10, DateTime.UtcNow));
 
         var reservas = await Task.WhenAll(Enumerable.Range(0, 5).Select(async _ =>
         {
@@ -328,9 +328,9 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
             return await new AvisoCierreRepository(otra).ReservarAsync(aviso, DateTime.UtcNow.AddMinutes(-1));
         }));
         Assert.Equal(1, reservas.Count(r => r));
-        Assert.Equal(1, Assert.Single(await repo.PendientesAsync(5, 10)).Intentos); // Pasado el plazo, se reintenta.
-        await repo.CompletarAsync(aviso);
-        Assert.Empty(await repo.PendientesAsync(5, 10));
+        Assert.Equal(1, Assert.Single(await repo.PendientesAsync(5, 10, DateTime.UtcNow)).Intentos); // Pasado el plazo, se reintenta.
+        await repo.CompletarAsync(aviso, DateTime.UtcNow);
+        Assert.Empty(await repo.PendientesAsync(5, 10, DateTime.UtcNow));
     }
 
     [Fact]
@@ -343,10 +343,10 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         repo.Agregar(new Passkey(usuario.Guid, "móvil", [1, 2, 4], [4], 0, DateTime.UtcNow));
         await repo.GuardarAsync();
         var (llave, movil) = ((await repo.BuscarAsync([1, 2, 3]))!, (await repo.BuscarAsync([1, 2, 4]))!);
-        Assert.True(await repo.RegistrarUsoAsync(llave.Guid, 6));
-        Assert.False(await repo.RegistrarUsoAsync(llave.Guid, 6));
-        Assert.True(await repo.RegistrarUsoAsync(movil.Guid, 0)); // Los que no cuentan envían siempre 0.
-        Assert.True(await repo.RegistrarUsoAsync(movil.Guid, 0));
+        Assert.True(await repo.RegistrarUsoAsync(llave.Guid, 6, DateTime.UtcNow));
+        Assert.False(await repo.RegistrarUsoAsync(llave.Guid, 6, DateTime.UtcNow));
+        Assert.True(await repo.RegistrarUsoAsync(movil.Guid, 0, DateTime.UtcNow)); // Los que no cuentan envían siempre 0.
+        Assert.True(await repo.RegistrarUsoAsync(movil.Guid, 0, DateTime.UtcNow));
         Assert.False(await repo.BorrarAsync(llave.Guid, Guid.NewGuid()));
         Assert.Equal(2, await repo.BorrarTodasAsync(usuario.Guid));
     }

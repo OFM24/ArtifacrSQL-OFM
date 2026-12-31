@@ -8,7 +8,7 @@ public interface IUsuarioRepository
     /// <summary>Busca por nombre de usuario o email.</summary>
     Task<Usuario?> BuscarPorLoginAsync(string identificador, CancellationToken ct = default);
 
-    Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, CancellationToken ct = default);
+    Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, DateTime ahoraUtc, CancellationToken ct = default);
     Task<bool> ExisteAsync(NombreUsuario nombreUsuario, Email email, CancellationToken ct = default);
     Task<bool> HayAdministradorAsync(CancellationToken ct = default);
 
@@ -23,7 +23,7 @@ public interface IUsuarioRepository
     Task<bool> RegistrarFalloAsync(Guid guid, int maximo, DateTime bloqueadoHastaUtc, CancellationToken ct = default);
 
     void Agregar(Usuario usuario);
-    void AgregarHistorico(Usuario usuario);
+    void AgregarHistorico(Usuario usuario, DateTime ahoraUtc);
     /// <exception cref="UsuarioDuplicadoException">El nombre o el email ya existen.</exception>
     Task GuardarAsync(CancellationToken ct = default);
 }
