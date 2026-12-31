@@ -33,6 +33,7 @@ public static class ServiceExtensions
         // El driver no atiende a la cancelación mientras negocia la conexión: el límite va en la cadena.
         var cadenaSalud = new MySqlConnectionStringBuilder(cadena) { ConnectionTimeout = 3, DefaultCommandTimeout = 3, MaximumPoolSize = 2 }.ConnectionString;
         services.AddHealthChecks().AddAsyncCheck("sso-mysql", ct => ComprobarAsync(cadenaSalud, ct));
+        services.AddScoped<IUnidadDeTrabajo, UnidadDeTrabajo>();
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
         services.AddScoped<IObjetoRepository, ObjetoRepository>();
         services.AddScoped<IEmpresaRepository, EmpresaRepository>();
