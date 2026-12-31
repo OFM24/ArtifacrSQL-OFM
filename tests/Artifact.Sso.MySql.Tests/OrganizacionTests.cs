@@ -47,6 +47,22 @@ public class OrganizacionTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
     }
 
     [Fact]
+    public async Task Un_usuario_recien_leido_se_puede_cambiar_de_empresa()
+    {
+        var destino = await EmpresaAsync();
+        var usuario = await bd.GuardarAsync(NuevoUsuario("u" + Id(), en: (await EmpresaAsync()).Objeto));
+        await using (var db = bd.CrearContexto())
+        {
+            var leido = (await new UsuarioRepository(db).ObtenerAsync(usuario.Guid))!;
+            Assert.Throws<DominioException>(() => leido.AsignarA(leido.Objeto)); // Su tipo dice de qué no puede colgar.
+            leido.AsignarA((await new EmpresaRepository(db).ObtenerAsync(destino.Guid))!.Objeto);
+            await db.SaveChangesAsync();
+        }
+        await using var otra = bd.CrearContexto();
+        Assert.Equal(destino.ObjetoGuid, (await new UsuarioRepository(otra).ObtenerAsync(usuario.Guid))!.Objeto.EmpresaMasCercana!.Guid);
+    }
+
+    [Fact]
     public async Task Las_listas_se_limitan_a_unas_ramas()
     {
         var (una, otra) = (await EmpresaAsync(), await EmpresaAsync());

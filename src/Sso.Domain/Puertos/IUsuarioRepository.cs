@@ -2,7 +2,7 @@ namespace Sso.Domain.Puertos;
 
 public interface IUsuarioRepository
 {
-    /// <summary>Las búsquedas de un usuario traen su objeto con los ascendientes, y su rol con los permisos.</summary>
+    /// <summary>Las búsquedas de un usuario traen su objeto con su tipo y los ascendientes, y su rol con los permisos.</summary>
     Task<Usuario?> ObtenerAsync(Guid guid, CancellationToken ct = default);
 
     /// <summary>Busca por nombre de usuario o email.</summary>

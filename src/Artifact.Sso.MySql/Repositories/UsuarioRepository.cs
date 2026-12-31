@@ -9,7 +9,8 @@ namespace Artifact.Sso.MySql.Repositories;
 
 public class UsuarioRepository(SsoDbContext db) : IUsuarioRepository
 {
-    private IQueryable<Usuario> Completos => db.Usuarios.Include(u => u.Objeto).Include(u => u.Rol.Permisos);
+    // En una sola consulta, que se hace en cada petición: ni los permisos de un rol ni los padres de un tipo llegan a la decena.
+    private IQueryable<Usuario> Completos => db.Usuarios.Include(u => u.Objeto.Tipo.Padres).Include(u => u.Rol.Permisos).AsSingleQuery();
 
     public Task<Usuario?> ObtenerAsync(Guid guid, CancellationToken ct = default) =>
         BuscarAsync(u => u.Guid == guid, ct);
