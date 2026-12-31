@@ -57,7 +57,6 @@ public class Objeto : IFechable
     }
 
     public void Renombrar(string nombre) => Nombre = Texto.Obligatorio(nombre, NombreMaximo, "El nombre");
-    public void AsignarOwner(Guid? usuario) => OwnerGuid = usuario;
     public void Validar() => Validated = true;
     public void Habilitar() => Enabled = true;
 

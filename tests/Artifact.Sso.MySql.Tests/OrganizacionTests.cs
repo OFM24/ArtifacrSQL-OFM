@@ -77,7 +77,6 @@ public class OrganizacionTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         Assert.Empty(await usuarios.ListarAsync(null, 50, []));
         Assert.Equal(new[] { una.Guid, hija.Guid }.Order(), (await empresas.ListarAsync([una.ObjetoGuid])).Select(e => e.Guid).Order());
         Assert.True((await empresas.ListarAsync()).Count >= 3);
-        Assert.Equal(3, (await new ObjetoRepository(db).RamaAsync(una.ObjetoGuid)).Count);
     }
 
     [Fact]

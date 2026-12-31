@@ -8,7 +8,6 @@ namespace Artifact.Sso.MySql.Repositories;
 public class PasskeyRepository(SsoDbContext db) : IPasskeyRepository
 {
     public void Agregar(Passkey passkey) => db.Passkeys.Add(passkey);
-    public Task GuardarAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 
     public Task<Passkey?> BuscarAsync(byte[] credencialId, CancellationToken ct = default) =>
         db.Passkeys.AsNoTracking().SingleOrDefaultAsync(p => p.CredencialId == credencialId, ct);

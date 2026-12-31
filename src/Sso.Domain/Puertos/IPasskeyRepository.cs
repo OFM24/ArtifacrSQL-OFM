@@ -2,8 +2,8 @@ namespace Sso.Domain.Puertos;
 
 public interface IPasskeyRepository
 {
+    /// <summary>Queda pendiente: se guarda al auditarlo.</summary>
     void Agregar(Passkey passkey);
-    Task GuardarAsync(CancellationToken ct = default);
     Task<Passkey?> BuscarAsync(byte[] credencialId, CancellationToken ct = default);
     Task<IReadOnlyList<Passkey>> DeUsuarioAsync(Guid usuario, CancellationToken ct = default);
 

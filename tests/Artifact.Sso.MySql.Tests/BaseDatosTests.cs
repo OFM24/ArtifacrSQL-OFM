@@ -164,7 +164,7 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         var (antiguo, _) = TokenLargaDuracion.Emitir(usuario.Guid, "b", "api", 1, DateTime.UtcNow.AddMonths(-9));
         repo.Agregar(vigente);
         repo.Agregar(antiguo);
-        await repo.GuardarAsync();
+        await db.SaveChangesAsync();
         Assert.Equal(vigente.Guid, (await repo.BuscarPorHashAsync(Secretos.Hash(valor)))!.Guid);
         Assert.Equal(vigente.Guid, Assert.Single(await repo.VigentesAsync(usuario.Guid, DateTime.UtcNow)).Guid);
         Assert.Equal(1, await repo.BorrarAnterioresAsync(DateTime.UtcNow.AddDays(-180)));
@@ -341,7 +341,7 @@ public class BaseDatosTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         var repo = new PasskeyRepository(db);
         repo.Agregar(new Passkey(usuario.Guid, "llave", [1, 2, 3], [4], 5, DateTime.UtcNow));
         repo.Agregar(new Passkey(usuario.Guid, "móvil", [1, 2, 4], [4], 0, DateTime.UtcNow));
-        await repo.GuardarAsync();
+        await db.SaveChangesAsync();
         var (llave, movil) = ((await repo.BuscarAsync([1, 2, 3]))!, (await repo.BuscarAsync([1, 2, 4]))!);
         Assert.True(await repo.RegistrarUsoAsync(llave.Guid, 6, DateTime.UtcNow));
         Assert.False(await repo.RegistrarUsoAsync(llave.Guid, 6, DateTime.UtcNow));

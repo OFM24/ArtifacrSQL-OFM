@@ -8,7 +8,6 @@ namespace Artifact.Sso.MySql.Repositories;
 public class TokenRepository(SsoDbContext db) : ITokenRepository
 {
     public void Agregar(TokenLargaDuracion token) => db.TokensLargaDuracion.Add(token);
-    public Task GuardarAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 
     public Task<TokenLargaDuracion?> BuscarPorHashAsync(string hash, CancellationToken ct = default) =>
         db.TokensLargaDuracion.AsNoTracking().SingleOrDefaultAsync(t => t.Hash == hash, ct);

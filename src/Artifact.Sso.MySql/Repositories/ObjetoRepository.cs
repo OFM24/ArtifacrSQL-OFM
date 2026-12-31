@@ -21,8 +21,6 @@ public class ObjetoRepository(SsoDbContext db) : IObjetoRepository
 
     public Task<TipoObjeto> TipoAsync(Guid guid, CancellationToken ct = default) => db.TiposObjeto.Include(t => t.Padres).SingleAsync(t => t.Guid == guid, ct);
 
-    public async Task<IReadOnlyList<Objeto>> RamaAsync(Guid raiz, CancellationToken ct = default) => await db.Ramas([raiz]).AsNoTracking().ToListAsync(ct);
-
     public async Task<IAsyncDisposable> BloquearArbolAsync(CancellationToken ct = default)
     {
         // El bloqueo pertenece a la conexión: se mantiene abierta hasta liberarlo.
@@ -39,10 +37,6 @@ public class ObjetoRepository(SsoDbContext db) : IObjetoRepository
         db.ChangeTracker.Clear();
         return new Liberador(this);
     }
-
-    public void Agregar(Objeto objeto) => db.Objetos.Add(objeto);
-
-    public Task GuardarAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 
     private async Task<long> EscalarAsync(string sql, CancellationToken ct)
     {

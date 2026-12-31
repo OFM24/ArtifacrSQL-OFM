@@ -2,8 +2,8 @@ namespace Sso.Domain.Puertos;
 
 public interface ITokenRepository
 {
+    /// <summary>Queda pendiente: se guarda al auditarlo.</summary>
     void Agregar(TokenLargaDuracion token);
-    Task GuardarAsync(CancellationToken ct = default);
     Task<TokenLargaDuracion?> BuscarPorHashAsync(string hash, CancellationToken ct = default);
 
     /// <summary>Tokens del usuario sin revocar ni caducar.</summary>
