@@ -26,6 +26,7 @@ public class TipoObjeto
 public class PadrePermitido
 {
     private PadrePermitido() { }
+
     internal PadrePermitido(Guid tipoGuid, Guid padreGuid) => (TipoGuid, PadreGuid) = (tipoGuid, padreGuid);
 
     public Guid TipoGuid { get; private set; }

@@ -22,7 +22,8 @@ public class OrganizacionTests
     public void Una_empresa_puede_tener_hijas_a_cualquier_nivel_pero_sin_ciclos()
     {
         var ultima = _logistica;
-        for (var i = 0; i < 50; i++) ultima = new Empresa(TipoEmpresa, $"Nivel {i}", matriz: ultima);
+        for (var i = 0; i < 50; i++)
+            ultima = new Empresa(TipoEmpresa, $"Nivel {i}", matriz: ultima);
         Assert.True(ultima.Objeto.EstaEn(_grupo.ObjetoGuid));
         Assert.False(ultima.Objeto.EstaEn(_este.ObjetoGuid));
 
@@ -50,7 +51,8 @@ public class OrganizacionTests
     public void Deshabilitar_una_empresa_afecta_a_toda_su_rama_y_a_nadie_mas()
     {
         var (dentro, fuera) = (NuevoUsuario("dentro", en: _logistica.Objeto), NuevoUsuario("fuera", en: _este.Objeto));
-        foreach (var u in new[] { dentro, fuera }) u.Verificar();
+        foreach (var u in new[] { dentro, fuera })
+            u.Verificar();
         _sur.Objeto.Deshabilitar();
         Assert.Equal((ResultadoAcceso.ObjetoDeshabilitado, false), (dentro.ComprobarAcceso(DateTime.UtcNow), dentro.PuedeUsarTokens));
         Assert.Equal((ResultadoAcceso.Permitido, true), (fuera.ComprobarAcceso(DateTime.UtcNow), fuera.PuedeUsarTokens));
@@ -74,11 +76,25 @@ public class OrganizacionTests
     [InlineData("123456789012345678901", null)]
     public void El_identificador_fiscal_se_normaliza(string texto, string? esperado)
     {
-        if (esperado is null) Assert.Throws<DominioException>(() => IdentificadorFiscal.Crear(texto));
-        else Assert.Equal(esperado, IdentificadorFiscal.Crear(texto).Valor);
+        if (esperado is null)
+            Assert.Throws<DominioException>(() => IdentificadorFiscal.Crear(texto));
+        else
+            Assert.Equal(esperado, IdentificadorFiscal.Crear(texto).Valor);
     }
 
     private static Autoridad De(Usuario usuario, params Acceso[] accesos) => new(usuario, accesos, Ahora);
+
+    [Fact]
+    public void Administra_quien_tiene_permisos_por_su_rol_o_por_un_acceso_vigente()
+    {
+        var ana = NuevoUsuario("ana", RolUsuario, _logistica.Objeto);
+        Acceso Acceso(DateTime desde, DateTime? hasta) => new(ana.Guid, _sur.Objeto, RolAdminEmpresa, desde, hasta);
+        Assert.False(De(ana).Administra);
+        Assert.True(De(ana, Acceso(Ahora, null)).Administra);
+        Assert.False(De(ana, Acceso(Ahora.AddDays(-2), Ahora)).Administra);
+        Assert.True(De(NuevoUsuario("root", RolAdmin)).Administra);
+        Assert.True(De(NuevoUsuario("jefe", RolAdminEmpresa)).Administra); // Aún sin empresa.
+    }
 
     [Fact]
     public void El_rol_vale_en_la_empresa_del_usuario_y_su_rama_salvo_que_sea_global()
@@ -111,7 +127,8 @@ public class OrganizacionTests
     public void Un_acceso_da_un_rol_en_otra_rama_mientras_esta_vigente()
     {
         var ana = NuevoUsuario("ana", en: _este.Objeto);
-        Acceso Conceder(int desde, int? hasta) => new(ana.Guid, _sur.Objeto, RolAdminEmpresa, Ahora.AddDays(desde), hasta is { } h ? Ahora.AddDays(h) : null);
+        Acceso Conceder(int desde, int? hasta) =>
+            new(ana.Guid, _sur.Objeto, RolAdminEmpresa, Ahora.AddDays(desde), hasta is { } h ? Ahora.AddDays(h) : null);
         Assert.True(De(ana, Conceder(0, null)).Puede(Permiso.VerUsuarios, _logistica.Objeto));
         Assert.False(De(ana, Conceder(0, null)).Puede(Permiso.VerUsuarios, _este.Objeto));
         Assert.False(De(ana, Conceder(1, null)).Puede(Permiso.VerUsuarios, _sur.Objeto));
@@ -135,7 +152,10 @@ public class OrganizacionTests
     [Fact]
     public void Un_SSO_solo_vale_para_la_rama_de_su_empresa()
     {
-        var (general, delSur) = (new ProveedorSso(TipoProveedor, "Grupo", "https://sso.example.com/", "core"), new ProveedorSso(TipoProveedor, "Sur", "https://sur.example.com", "core", _sur.Objeto));
+        var (general, delSur) = (
+            new ProveedorSso(TipoProveedor, "Grupo", "https://sso.example.com/", "core"),
+            new ProveedorSso(TipoProveedor, "Sur", "https://sur.example.com", "core", _sur.Objeto)
+        );
         var (ana, luis) = (NuevoUsuario("ana", en: _logistica.Objeto), NuevoUsuario("luis", en: _este.Objeto));
         Assert.True(new IdentidadSso(luis.Objeto, general, "1", Ahora).EsValida);
         Assert.Throws<DominioException>(() => new IdentidadSso(luis.Objeto, delSur, "1", Ahora));
@@ -158,5 +178,6 @@ public class OrganizacionTests
     [InlineData("http://sso.example.com")]
     [InlineData("sso.example.com")]
     [InlineData("https://sso.example.com/?x=1")]
-    public void El_issuer_debe_ser_una_URL_https(string issuer) => Assert.Throws<DominioException>(() => new ProveedorSso(TipoProveedor, "X", issuer, null));
+    public void El_issuer_debe_ser_una_URL_https(string issuer) =>
+        Assert.Throws<DominioException>(() => new ProveedorSso(TipoProveedor, "X", issuer, null));
 }

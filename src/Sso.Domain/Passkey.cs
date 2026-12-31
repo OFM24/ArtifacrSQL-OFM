@@ -11,8 +11,16 @@ public class Passkey
     public Passkey(Guid usuarioGuid, string nombre, byte[] credencialId, byte[] clavePublica, long contador, DateTime ahoraUtc)
     {
         nombre = nombre.Trim();
-        if (nombre.Length is 0 or > NombreMaximo) throw new DominioException($"El nombre de la passkey es obligatorio (máximo {NombreMaximo} caracteres).");
-        (UsuarioGuid, Nombre, CredencialId, ClavePublica, Contador, FechaCreado) = (usuarioGuid, nombre, credencialId, clavePublica, contador, ahoraUtc);
+        if (nombre.Length is 0 or > NombreMaximo)
+            throw new DominioException($"El nombre de la passkey es obligatorio (máximo {NombreMaximo} caracteres).");
+        (UsuarioGuid, Nombre, CredencialId, ClavePublica, Contador, FechaCreado) = (
+            usuarioGuid,
+            nombre,
+            credencialId,
+            clavePublica,
+            contador,
+            ahoraUtc
+        );
     }
 
     public Guid Guid { get; private set; } = Guid.NewGuid();

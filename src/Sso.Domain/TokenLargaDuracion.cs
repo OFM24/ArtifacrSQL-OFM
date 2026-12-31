@@ -24,13 +24,23 @@ public class TokenLargaDuracion
     public static (TokenLargaDuracion Token, string Valor) Emitir(Guid usuarioGuid, string nombre, string api, int meses, DateTime ahoraUtc)
     {
         nombre = nombre.Trim();
-        if (nombre.Length is 0 or > NombreMaximo) throw new DominioException($"El nombre del token es obligatorio (máximo {NombreMaximo} caracteres).");
-        if (meses is < 1 or > MesesMaximo) throw new DominioException($"La duración debe estar entre 1 y {MesesMaximo} meses.");
+        if (nombre.Length is 0 or > NombreMaximo)
+            throw new DominioException($"El nombre del token es obligatorio (máximo {NombreMaximo} caracteres).");
+        if (meses is < 1 or > MesesMaximo)
+            throw new DominioException($"La duración debe estar entre 1 y {MesesMaximo} meses.");
         var valor = Prefijo + Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(BytesAleatorios));
-        return (new TokenLargaDuracion
-        {
-            UsuarioGuid = usuarioGuid, Nombre = nombre, Api = api, Hash = Secretos.Hash(valor), FechaCreado = ahoraUtc, Expira = ahoraUtc.AddMonths(meses)
-        }, valor);
+        return (
+            new TokenLargaDuracion
+            {
+                UsuarioGuid = usuarioGuid,
+                Nombre = nombre,
+                Api = api,
+                Hash = Secretos.Hash(valor),
+                FechaCreado = ahoraUtc,
+                Expira = ahoraUtc.AddMonths(meses),
+            },
+            valor
+        );
     }
 
     /// <summary>Descarta lo que no puede ser un token de este tipo sin consultar nada.</summary>

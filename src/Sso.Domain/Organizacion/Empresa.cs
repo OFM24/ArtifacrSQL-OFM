@@ -46,7 +46,9 @@ public sealed partial record IdentificadorFiscal
     public static IdentificadorFiscal Crear(string texto)
     {
         var valor = Separadores().Replace(texto, "").ToUpperInvariant();
-        return Formato().IsMatch(valor) ? new(valor) : throw new DominioException($"El identificador fiscal debe tener entre 4 y {LongitudMaxima} letras sin acento o números.");
+        return Formato().IsMatch(valor)
+            ? new(valor)
+            : throw new DominioException($"El identificador fiscal debe tener entre 4 y {LongitudMaxima} letras sin acento o números.");
     }
 
     /// <inheritdoc cref="Email.Restaurar"/>

@@ -51,14 +51,20 @@ public class Objeto : IFechable
     public void MoverA(Objeto? padre)
     {
         if (padre is null ? !Tipo.PuedeSerRaiz : !Tipo.AdmitePadre(padre.TipoGuid))
-            throw new DominioException(padre is null ? $"'{Nombre}' debe colgar de otro objeto." : $"'{Nombre}' no puede colgar de '{padre.Nombre}': su tipo no lo permite.");
-        if (padre?.EstaEn(Guid) == true) throw new DominioException("Un objeto no puede colgar de sí mismo ni de algo que cuelga de él.");
+            throw new DominioException(
+                padre is null
+                    ? $"'{Nombre}' debe colgar de otro objeto."
+                    : $"'{Nombre}' no puede colgar de '{padre.Nombre}': su tipo no lo permite."
+            );
+        if (padre?.EstaEn(Guid) == true)
+            throw new DominioException("Un objeto no puede colgar de sí mismo ni de algo que cuelga de él.");
         (Padre, PadreGuid) = (padre, padre?.Guid);
     }
 
     public void Renombrar(string nombre) => Nombre = Texto.Obligatorio(nombre, NombreMaximo, "El nombre");
-    public void AsignarOwner(Guid? usuario) => OwnerGuid = usuario;
+
     public void Validar() => Validated = true;
+
     public void Habilitar() => Enabled = true;
 
     /// <summary>Deja sin efecto toda su rama, sin modificar cada hijo.</summary>
@@ -71,7 +77,8 @@ public class Objeto : IFechable
         {
             yield return actual;
             // Seguir como si fuera una raíz daría por activa una rama deshabilitada.
-            if (actual is { PadreGuid: not null, Padre: null }) throw new InvalidOperationException("Faltan por cargar los ascendientes del objeto.");
+            if (actual is { PadreGuid: not null, Padre: null })
+                throw new InvalidOperationException("Faltan por cargar los ascendientes del objeto.");
         }
     }
 }

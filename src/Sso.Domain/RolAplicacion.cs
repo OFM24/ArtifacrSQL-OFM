@@ -23,6 +23,7 @@ public class RolAplicacion
 public class AsignacionRol
 {
     private AsignacionRol() { }
+
     public AsignacionRol(Guid usuarioGuid, Guid rolGuid) => (UsuarioGuid, RolGuid) = (usuarioGuid, rolGuid);
 
     public Guid UsuarioGuid { get; private set; }

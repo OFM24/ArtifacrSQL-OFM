@@ -8,10 +8,20 @@ public record ContextoAcceso(TipoSesion Tipo, string? Cliente, string? Ip, strin
 {
     public static string DescribirDispositivo(string? agente)
     {
-        if (string.IsNullOrEmpty(agente)) return "Dispositivo desconocido";
-        string? Primero(params (string Marca, string Nombre)[] opciones) => opciones.FirstOrDefault(o => agente.Contains(o.Marca, StringComparison.OrdinalIgnoreCase)).Nombre;
-        var navegador = Primero(("Edg", "Edge"), ("OPR", "Opera"), ("Firefox", "Firefox"), ("Chrome", "Chrome"), ("Safari", "Safari")) ?? "Aplicación";
-        var sistema = Primero(("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"), ("Mac OS", "macOS"), ("Linux", "Linux"));
+        if (string.IsNullOrEmpty(agente))
+            return "Dispositivo desconocido";
+        string? Primero(params (string Marca, string Nombre)[] opciones) =>
+            opciones.FirstOrDefault(o => agente.Contains(o.Marca, StringComparison.OrdinalIgnoreCase)).Nombre;
+        var navegador = Primero(("Edg", "Edge"), ("OPR", "Opera"), ("Firefox", "Firefox"), ("Chrome", "Chrome"), ("Safari", "Safari"))
+            ?? "Aplicación";
+        var sistema = Primero(
+            ("Android", "Android"),
+            ("iPhone", "iPhone"),
+            ("iPad", "iPad"),
+            ("Windows", "Windows"),
+            ("Mac OS", "macOS"),
+            ("Linux", "Linux")
+        );
         return sistema is null ? navegador : $"{navegador} en {sistema}";
     }
 }

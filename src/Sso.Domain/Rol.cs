@@ -24,7 +24,7 @@ public class Rol
     public bool EsGlobal { get; private set; }
     public IReadOnlyCollection<PermisoRegistrado> Permisos => _permisos;
 
-    /// <summary>Permite administrar algo.</summary>
+    /// <summary>Permite administrar algo. Para saber si lo hace un usuario, <see cref="Organizacion.Autoridad.Administra"/>: también cuentan sus accesos.</summary>
     public bool Administra => _permisos.Count > 0;
 
     /// <summary>Los permisos sin empresa a la que limitarlos solo cuentan en un rol global, aunque la tabla los asigne a otro.</summary>
@@ -36,13 +36,14 @@ public enum CodigoRol
 {
     Admin,
     AdminEmpresa,
-    Usuario
+    Usuario,
 }
 
 /// <summary>Fila de la tabla permisos. En el código se usa <see cref="Permiso"/>.</summary>
 public class PermisoRegistrado
 {
     private PermisoRegistrado() { }
+
     public PermisoRegistrado(Guid guid, Permiso codigo) => (Guid, Codigo, Descripcion) = (guid, codigo, codigo.ToString());
 
     public Guid Guid { get; private set; }
@@ -68,7 +69,7 @@ public enum Permiso
     GestionarAplicaciones,
     GestionarRoles,
     GestionarSso,
-    VerAuditoria
+    VerAuditoria,
 }
 
 public static class PermisoExtensions

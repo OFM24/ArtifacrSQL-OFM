@@ -16,7 +16,8 @@ public class EmpresaRepository(SsoDbContext db) : IEmpresaRepository
         return empresa;
     }
 
-    public Task<Empresa?> DeObjetoAsync(Guid objeto, CancellationToken ct = default) => db.Empresas.SingleOrDefaultAsync(e => e.ObjetoGuid == objeto, ct);
+    public Task<Empresa?> DeObjetoAsync(Guid objeto, CancellationToken ct = default) =>
+        db.Empresas.SingleOrDefaultAsync(e => e.ObjetoGuid == objeto, ct);
 
     public async Task<IReadOnlyList<Empresa>> ListarAsync(IReadOnlyCollection<Guid>? ramas = null, CancellationToken ct = default)
     {

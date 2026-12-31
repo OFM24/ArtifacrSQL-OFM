@@ -31,5 +31,5 @@ public enum TipoAlerta
     PasswordCambiada = 5,
     TokenCreado = 6,
     RefreshTokenReutilizado = 7,
-    PasskeyModificada = 8
+    PasskeyModificada = 8,
 }

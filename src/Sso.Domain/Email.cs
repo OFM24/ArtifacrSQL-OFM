@@ -13,7 +13,9 @@ public sealed partial record Email
     public static Email Crear(string texto)
     {
         var valor = texto.Trim().ToLowerInvariant();
-        return valor.Length <= LongitudMaxima && Formato().IsMatch(valor) ? new(valor) : throw new DominioException("El email no es válido.");
+        return valor.Length <= LongitudMaxima && Formato().IsMatch(valor)
+            ? new(valor)
+            : throw new DominioException("El email no es válido.");
     }
 
     /// <summary>Recupera un valor guardado, o lo prepara para buscarlo, sin validarlo: endurecer la regla no debe impedir leer cuentas antiguas.</summary>

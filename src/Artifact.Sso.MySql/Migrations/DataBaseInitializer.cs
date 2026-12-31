@@ -9,8 +9,8 @@ public class DataBaseInitializer(string connectionString)
     public IReadOnlyList<string> Aplicar()
     {
         CrearBaseSiFalta();
-        var resultado = DeployChanges.To
-            .MySqlDatabase(connectionString)
+        var resultado = DeployChanges
+            .To.MySqlDatabase(connectionString)
             .WithScriptsEmbeddedInAssembly(typeof(DataBaseInitializer).Assembly, n => n.EndsWith(".sql", StringComparison.Ordinal))
             .LogToConsole()
             .Build()
@@ -29,18 +29,30 @@ public class DataBaseInitializer(string connectionString)
         conexion.Open();
         foreach (var accion in (string[])["UPDATE", "DELETE"])
         {
-            using var orden = new MySqlCommand($"""
+            using var orden = new MySqlCommand(
+                $"""
                 CREATE TRIGGER `auditoria_sin_{accion.ToLowerInvariant()}` BEFORE {accion} ON `auditoria`
                 FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La auditoria no se puede modificar'
-                """, conexion);
-            try { orden.ExecuteNonQuery(); }
+                """,
+                conexion
+            );
+            try
+            {
+                orden.ExecuteNonQuery();
+            }
             catch (MySqlException ex) when (ex.Number is 1359 or 1419 or 1142 or 1227) { } // Ya existe, o faltan permisos.
         }
     }
 
     /// <summary>Indica si MySQL impide modificar la auditoría.</summary>
     public async Task<bool> AuditoriaProtegidaAsync(CancellationToken ct = default) =>
-        Convert.ToInt32(await EscalarAsync("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND EVENT_OBJECT_TABLE = 'auditoria'", null, ct)) == 2;
+        Convert.ToInt32(
+            await EscalarAsync(
+                "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND EVENT_OBJECT_TABLE = 'auditoria'",
+                null,
+                ct
+            )
+        ) == 2;
 
     /// <summary>Clave del sello, cifrada por la aplicación, o null si aún no hay.</summary>
     public async Task<string?> LeerClaveAuditoriaAsync(CancellationToken ct = default) =>

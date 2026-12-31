@@ -16,8 +16,15 @@ public class Usuario : IFechable
         var objeto = new Objeto(tipo, nombreUsuario.Valor);
         return new Usuario
         {
-            NombreUsuario = nombreUsuario, Email = email, Rol = rol, RolGuid = rol.Guid, Objeto = objeto, ObjetoGuid = objeto.Guid,
-            EmpresaSolicitada = empresaSolicitada is null ? null : Texto.Obligatorio(empresaSolicitada, Empresa.RazonSocialMaximo, "La empresa")
+            NombreUsuario = nombreUsuario,
+            Email = email,
+            Rol = rol,
+            RolGuid = rol.Guid,
+            Objeto = objeto,
+            ObjetoGuid = objeto.Guid,
+            EmpresaSolicitada = empresaSolicitada is null
+                ? null
+                : Texto.Obligatorio(empresaSolicitada, Empresa.RazonSocialMaximo, "La empresa"),
         };
     }
 
@@ -71,12 +78,17 @@ public class Usuario : IFechable
     /// <remarks>Requiere que <see cref="Objeto"/> y sus ascendientes estén cargados.</remarks>
     public ResultadoAcceso ComprobarAcceso(DateTime ahoraUtc)
     {
-        if (Blocked) return ResultadoAcceso.Bloqueado;
-        if (!Objeto.EstaActivo) return ResultadoAcceso.ObjetoDeshabilitado;
-        if (!Verificado) return ResultadoAcceso.NoVerificado;
-        if (ahoraUtc < PasswordInicio || ahoraUtc >= PasswordFin) return ResultadoAcceso.PasswordNoVigente;
+        if (Blocked)
+            return ResultadoAcceso.Bloqueado;
+        if (!Objeto.EstaActivo)
+            return ResultadoAcceso.ObjetoDeshabilitado;
+        if (!Verificado)
+            return ResultadoAcceso.NoVerificado;
+        if (ahoraUtc < PasswordInicio || ahoraUtc >= PasswordFin)
+            return ResultadoAcceso.PasswordNoVigente;
         // El último: las sesiones abiertas lo toleran, y no debe ocultarles los motivos anteriores.
-        if (BloqueadoHasta > ahoraUtc) return ResultadoAcceso.BloqueoTemporal;
+        if (BloqueadoHasta > ahoraUtc)
+            return ResultadoAcceso.BloqueoTemporal;
         return ResultadoAcceso.Permitido;
     }
 
@@ -146,14 +158,16 @@ public class Usuario : IFechable
     /// <summary>Guarda un secreto TOTP, ya cifrado, a la espera de que el usuario confirme un código.</summary>
     public void PrepararMfa(string secretoCifrado)
     {
-        if (MfaActivo) throw new InvalidOperationException("El usuario ya tiene MFA activo.");
+        if (MfaActivo)
+            throw new InvalidOperationException("El usuario ya tiene MFA activo.");
         ArgumentException.ThrowIfNullOrEmpty(secretoCifrado);
         TotpSecreto = secretoCifrado;
     }
 
     public void ActivarMfa(DateTime ahoraUtc)
     {
-        if (MfaActivo || TotpSecreto is null) throw new InvalidOperationException("No hay un segundo factor pendiente de activar.");
+        if (MfaActivo || TotpSecreto is null)
+            throw new InvalidOperationException("No hay un segundo factor pendiente de activar.");
         TotpActivadoEn = ahoraUtc;
     }
 
@@ -203,9 +217,9 @@ public enum ResultadoAcceso
     MfaRequerido = 7,
     MfaInvalido = 8,
 
-    /// <summary>El rol exige un segundo factor y el usuario aún no lo ha configurado.</summary>
+    /// <summary>Administra algo, lo que exige un segundo factor, y el usuario aún no lo ha configurado.</summary>
     MfaPorActivar = 9,
 
     /// <summary>La empresa del usuario no tiene asignada la aplicación.</summary>
-    AplicacionNoAsignada = 10
+    AplicacionNoAsignada = 10,
 }

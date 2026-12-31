@@ -7,9 +7,13 @@ public class Acceso
 
     public Acceso(Guid usuarioGuid, Objeto objeto, Rol rol, DateTime desdeUtc, DateTime? hastaUtc = null)
     {
-        if (rol.EsGlobal) throw new DominioException($"El rol {rol.Nombre} vale para todo: no se puede limitar a una rama.");
+        if (rol.EsGlobal)
+            throw new DominioException($"El rol {rol.Nombre} vale para todo: no se puede limitar a una rama.");
         Vigencia.Comprobar(desdeUtc, hastaUtc);
-        (UsuarioGuid, Objeto, ObjetoGuid, Rol, RolGuid, Desde, Hasta) = (usuarioGuid, objeto, objeto.Guid, rol, rol.Guid, desdeUtc, hastaUtc);
+        UsuarioGuid = usuarioGuid;
+        (Objeto, ObjetoGuid) = (objeto, objeto.Guid);
+        (Rol, RolGuid) = (rol, rol.Guid);
+        (Desde, Hasta) = (desdeUtc, hastaUtc);
     }
 
     public Guid Guid { get; private set; } = Guid.CreateVersion7();
