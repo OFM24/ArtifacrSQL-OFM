@@ -9,13 +9,27 @@ namespace Artifact.Sso.MySql.Repositories;
 public class RolRepository(SsoDbContext db) : IRolRepository
 {
     public async Task<IReadOnlyList<RolAplicacion>> ListarAsync(string? clienteId = null, CancellationToken ct = default) =>
-        await db.RolesAplicacion.AsNoTracking().Where(r => clienteId == null || r.ClienteId == clienteId)
-            .OrderBy(r => r.ClienteId).ThenBy(r => r.Nombre).ToListAsync(ct);
+        await db
+            .RolesAplicacion.AsNoTracking()
+            .Where(r => clienteId == null || r.ClienteId == clienteId)
+            .OrderBy(r => r.ClienteId)
+            .ThenBy(r => r.Nombre)
+            .ToListAsync(ct);
 
-    public async Task<IReadOnlyList<RolAplicacion>> DeUsuarioAsync(Guid usuario, string? clienteId = null, CancellationToken ct = default) =>
-        await db.RolesAplicacion.AsNoTracking()
-            .Where(r => (clienteId == null || r.ClienteId == clienteId) && db.AsignacionesRol.Any(a => a.UsuarioGuid == usuario && a.RolGuid == r.Guid))
-            .OrderBy(r => r.ClienteId).ThenBy(r => r.Nombre).ToListAsync(ct);
+    public async Task<IReadOnlyList<RolAplicacion>> DeUsuarioAsync(
+        Guid usuario,
+        string? clienteId = null,
+        CancellationToken ct = default
+    ) =>
+        await db
+            .RolesAplicacion.AsNoTracking()
+            .Where(r =>
+                (clienteId == null || r.ClienteId == clienteId)
+                && db.AsignacionesRol.Any(a => a.UsuarioGuid == usuario && a.RolGuid == r.Guid)
+            )
+            .OrderBy(r => r.ClienteId)
+            .ThenBy(r => r.Nombre)
+            .ToListAsync(ct);
 
     public async Task<bool> CrearAsync(RolAplicacion rol, CancellationToken ct = default)
     {
@@ -25,7 +39,8 @@ public class RolRepository(SsoDbContext db) : IRolRepository
             await db.SaveChangesAsync(ct);
             return true;
         }
-        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry or MySqlErrorCode.NoReferencedRow2 })
+        catch (DbUpdateException ex)
+            when (ex.InnerException is MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry or MySqlErrorCode.NoReferencedRow2 })
         {
             db.Entry(rol).State = EntityState.Detached;
             return false;

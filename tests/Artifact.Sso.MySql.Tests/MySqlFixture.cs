@@ -34,24 +34,34 @@ public class MySqlFixture : IAsyncLifetime
 
     public SsoDbContext CrearContexto() => CrearContexto(Cadena);
 
-    public static SsoDbContext CrearContexto(string cadena) => new(new DbContextOptionsBuilder<SsoDbContext>()
-        .UseMySql(cadena, new MySqlServerVersion("8.0.36")).UseOpenIddict().Options);
+    public static SsoDbContext CrearContexto(string cadena) =>
+        new(new DbContextOptionsBuilder<SsoDbContext>().UseMySql(cadena, new MySqlServerVersion("8.0.36")).UseOpenIddict().Options);
 
     /// <summary>Los tipos y roles de Catalogo ya están en la base de datos: solo se guarda lo demás.</summary>
-    public async Task<T> GuardarAsync<T>(T entidad) where T : class
+    public async Task<T> GuardarAsync<T>(T entidad)
+        where T : class
     {
         await using var db = CrearContexto();
-        db.ChangeTracker.TrackGraph(entidad, nodo => nodo.Entry.State =
-            nodo.Entry.Entity is TipoObjeto or PadrePermitido or Rol or PermisoRegistrado or RolPermiso || Guardadas.Contains(nodo.Entry.Entity) ? EntityState.Unchanged : EntityState.Added);
+        db.ChangeTracker.TrackGraph(entidad, nodo =>
+            nodo.Entry.State =
+                nodo.Entry.Entity is TipoObjeto or PadrePermitido or Rol or PermisoRegistrado or RolPermiso
+                || Guardadas.Contains(nodo.Entry.Entity)
+                    ? EntityState.Unchanged
+                    : EntityState.Added
+        );
         await db.SaveChangesAsync();
-        foreach (var entrada in db.ChangeTracker.Entries()) Guardadas.Add(entrada.Entity);
+        foreach (var entrada in db.ChangeTracker.Entries())
+            Guardadas.Add(entrada.Entity);
         return entidad;
     }
+
     private HashSet<object> Guardadas { get; } = new(ReferenceEqualityComparer.Instance);
 
     public async Task DisposeAsync()
     {
-        await using (var db = CrearContexto()) await db.Database.EnsureDeletedAsync();
-        if (_contenedor is not null) await _contenedor.DisposeAsync();
+        await using (var db = CrearContexto())
+            await db.Database.EnsureDeletedAsync();
+        if (_contenedor is not null)
+            await _contenedor.DisposeAsync();
     }
 }

@@ -5,7 +5,8 @@ internal static class Vigencia
 {
     public static void Comprobar(DateTime desde, DateTime? hasta)
     {
-        if (hasta <= desde) throw new DominioException("La fecha de fin debe ser posterior a la de inicio.");
+        if (hasta <= desde)
+            throw new DominioException("La fecha de fin debe ser posterior a la de inicio.");
     }
 
     public static bool Incluye(DateTime desde, DateTime? hasta, DateTime momento) => momento >= desde && !(momento >= hasta);

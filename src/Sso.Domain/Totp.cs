@@ -31,20 +31,24 @@ public static class Totp
         var recibido = Encoding.UTF8.GetBytes(codigo);
         long? valido = null;
         for (var paso = Paso(ahora) - 1; paso <= Paso(ahora) + 1; paso++)
-            if (CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Codigo(secreto, paso)), recibido)) valido = paso;
+            if (CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Codigo(secreto, paso)), recibido))
+                valido = paso;
         return valido;
     }
 
     public static string Base32(byte[] datos)
     {
         var texto = new StringBuilder();
-        int acumulado = 0, bits = 0;
+        var acumulado = 0;
+        var bits = 0;
         foreach (var b in datos)
         {
             acumulado = (acumulado << 8 | b) & 0xffff;
-            for (bits += 8; bits >= 5; bits -= 5) texto.Append(Alfabeto[acumulado >> (bits - 5) & 31]);
+            for (bits += 8; bits >= 5; bits -= 5)
+                texto.Append(Alfabeto[acumulado >> (bits - 5) & 31]);
         }
-        if (bits > 0) texto.Append(Alfabeto[acumulado << (5 - bits) & 31]);
+        if (bits > 0)
+            texto.Append(Alfabeto[acumulado << (5 - bits) & 31]);
         return texto.ToString();
     }
 }

@@ -36,13 +36,14 @@ public enum CodigoRol
 {
     Admin,
     AdminEmpresa,
-    Usuario
+    Usuario,
 }
 
 /// <summary>Fila de la tabla permisos. En el código se usa <see cref="Permiso"/>.</summary>
 public class PermisoRegistrado
 {
     private PermisoRegistrado() { }
+
     public PermisoRegistrado(Guid guid, Permiso codigo) => (Guid, Codigo, Descripcion) = (guid, codigo, codigo.ToString());
 
     public Guid Guid { get; private set; }
@@ -68,7 +69,7 @@ public enum Permiso
     GestionarAplicaciones,
     GestionarRoles,
     GestionarSso,
-    VerAuditoria
+    VerAuditoria,
 }
 
 public static class PermisoExtensions

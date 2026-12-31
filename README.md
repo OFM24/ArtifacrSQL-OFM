@@ -55,6 +55,10 @@ Los scripts están en `src/Artifact.Sso.MySql/Migrations/Scripts` y también se 
 
 `EnExclusivaAsync` evita que varias instancias inicialicen la base de datos a la vez.
 
+## Formato
+
+CSharpier, a 140 columnas: `dotnet tool restore` y `dotnet csharpier format src tests` (`check` para comprobarlo).
+
 ## Tests
 
 `dotnet test` usa Docker. Para usar otro servidor, define `SSO_TEST_MYSQL` con una cadena de conexión sin base de datos; cada clase de tests crea la suya y la borra al terminar.

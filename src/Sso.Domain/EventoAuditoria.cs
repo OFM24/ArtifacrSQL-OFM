@@ -10,8 +10,16 @@ public class EventoAuditoria
 
     private EventoAuditoria() { }
 
-    public EventoAuditoria(TipoEvento tipo, Guid? usuarioGuid, DateTime fechaUtc, string? ip = null, string? dispositivo = null,
-        string? detalle = null, ResultadoAcceso? resultado = null, Guid? actorGuid = null)
+    public EventoAuditoria(
+        TipoEvento tipo,
+        Guid? usuarioGuid,
+        DateTime fechaUtc,
+        string? ip = null,
+        string? dispositivo = null,
+        string? detalle = null,
+        ResultadoAcceso? resultado = null,
+        Guid? actorGuid = null
+    )
     {
         (Tipo, UsuarioGuid, Ip, Resultado, ActorGuid) = (tipo, usuarioGuid, ip, resultado, actorGuid);
         Fecha = new DateTime(fechaUtc.Ticks - fechaUtc.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc); // La precisión de MySQL.
@@ -46,10 +54,10 @@ public class EventoAuditoria
 
     public bool EsAutentico(string selloAnterior, Func<string, string> sellar) => Sello == sellar(Contenido(selloAnterior));
 
-    private string Contenido(string selloAnterior) => JsonSerializer.Serialize(new object?[]
-    {
-        selloAnterior, Id, Fecha.Ticks, (int)Tipo, (int?)Resultado, UsuarioGuid, ActorGuid, Ip, Dispositivo, Detalle
-    });
+    private string Contenido(string selloAnterior) =>
+        JsonSerializer.Serialize(
+            new object?[] { selloAnterior, Id, Fecha.Ticks, (int)Tipo, (int?)Resultado, UsuarioGuid, ActorGuid, Ip, Dispositivo, Detalle }
+        );
 
     private static string? Recortar(string? texto, int maximo) => texto?.Length > maximo ? texto[..maximo] : texto;
 }
@@ -70,5 +78,5 @@ public enum TipoEvento
     ConsentimientoRetirado = 12,
     AdministracionUsuario = 13,
     AdministracionAplicacion = 14,
-    AdministracionEmpresa = 15
+    AdministracionEmpresa = 15,
 }

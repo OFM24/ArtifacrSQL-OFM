@@ -14,7 +14,13 @@ public interface IUsuarioRepository
 
     /// <summary>Usuarios cuyo nombre o email empieza por el texto, con su rol pero sin ascendientes ni permisos.</summary>
     /// <param name="ramas">Solo los que cuelgan de estos objetos, a cualquier nivel. Nulo: todos.</param>
-    Task<IReadOnlyList<Usuario>> ListarAsync(string? texto, int cantidad, IReadOnlyCollection<Guid>? ramas = null, CancellationToken ct = default);
+    Task<IReadOnlyList<Usuario>> ListarAsync(
+        string? texto,
+        int cantidad,
+        IReadOnlyCollection<Guid>? ramas = null,
+        CancellationToken ct = default
+    );
+
     /// <summary>Todos los roles, con sus permisos.</summary>
     Task<IReadOnlyList<Rol>> RolesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<string>> UltimosPasswordHashAsync(Guid guid, int cantidad, CancellationToken ct = default);
@@ -24,6 +30,7 @@ public interface IUsuarioRepository
 
     void Agregar(Usuario usuario);
     void AgregarHistorico(Usuario usuario, DateTime ahoraUtc);
+
     /// <exception cref="UsuarioDuplicadoException">El nombre o el email ya existen.</exception>
     Task GuardarAsync(CancellationToken ct = default);
 }

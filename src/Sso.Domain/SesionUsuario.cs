@@ -9,12 +9,21 @@ public class SesionUsuario
 
     private SesionUsuario() { }
 
-    public static SesionUsuario Abrir(Guid usuarioGuid, ContextoAcceso contexto, bool conMfa, DateTime ahoraUtc) => new()
-    {
-        UsuarioGuid = usuarioGuid, Tipo = contexto.Tipo, Cliente = contexto.Cliente, DispositivoId = contexto.DispositivoId,
-        Ip = contexto.Ip, Red = contexto.Red, UserAgent = contexto.UserAgent, Mfa = conMfa, FechaCreado = ahoraUtc, UltimoUso = ahoraUtc,
-        Expira = ahoraUtc + (contexto.Tipo == TipoSesion.Web ? VigenciaWeb : VigenciaTokens)
-    };
+    public static SesionUsuario Abrir(Guid usuarioGuid, ContextoAcceso contexto, bool conMfa, DateTime ahoraUtc) =>
+        new()
+        {
+            UsuarioGuid = usuarioGuid,
+            Tipo = contexto.Tipo,
+            Cliente = contexto.Cliente,
+            DispositivoId = contexto.DispositivoId,
+            Ip = contexto.Ip,
+            Red = contexto.Red,
+            UserAgent = contexto.UserAgent,
+            Mfa = conMfa,
+            FechaCreado = ahoraUtc,
+            UltimoUso = ahoraUtc,
+            Expira = ahoraUtc + (contexto.Tipo == TipoSesion.Web ? VigenciaWeb : VigenciaTokens),
+        };
 
     public Guid Guid { get; private set; } = Guid.NewGuid();
     public Guid UsuarioGuid { get; private set; }
@@ -37,5 +46,5 @@ public class SesionUsuario
 public enum TipoSesion
 {
     Web = 1,
-    Aplicacion = 2
+    Aplicacion = 2,
 }

@@ -21,6 +21,7 @@ public class Aplicacion
     public bool Enabled { get; private set; } = true;
 
     public void Renombrar(string nombre) => Nombre = Texto.Obligatorio(nombre, NombreMaximo, "El nombre");
+
     public void Habilitar() => Enabled = true;
 
     /// <summary>Nadie puede entrar en ella, aunque su empresa la tenga asignada.</summary>

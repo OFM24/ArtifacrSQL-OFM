@@ -14,18 +14,19 @@ public class ReglasTests
         return usuario;
     }
 
-    public static TheoryData<ResultadoAcceso, Action<Usuario>> Casos => new()
-    {
-        { ResultadoAcceso.Permitido, _ => { } },
-        { ResultadoAcceso.Bloqueado, u => u.Bloquear() },
-        { ResultadoAcceso.BloqueoTemporal, u => u.Con(nameof(u.BloqueadoHasta), Ahora.AddMinutes(1)) },
-        { ResultadoAcceso.Permitido, u => u.Con(nameof(u.BloqueadoHasta), Ahora) },
-        { ResultadoAcceso.ObjetoDeshabilitado, u => u.Objeto.Deshabilitar() },
-        { ResultadoAcceso.NoVerificado, u => u.Con(nameof(u.Verificado), false) },
-        { ResultadoAcceso.PasswordNoVigente, u => u.Con(nameof(u.PasswordInicio), Ahora.AddSeconds(1)) },
-        { ResultadoAcceso.PasswordNoVigente, u => u.Con(nameof(u.PasswordFin), Ahora) },
-        { ResultadoAcceso.Permitido, u => u.Con(nameof(u.PasswordInicio), Ahora) },
-    };
+    public static TheoryData<ResultadoAcceso, Action<Usuario>> Casos =>
+        new()
+        {
+            { ResultadoAcceso.Permitido, _ => { } },
+            { ResultadoAcceso.Bloqueado, u => u.Bloquear() },
+            { ResultadoAcceso.BloqueoTemporal, u => u.Con(nameof(u.BloqueadoHasta), Ahora.AddMinutes(1)) },
+            { ResultadoAcceso.Permitido, u => u.Con(nameof(u.BloqueadoHasta), Ahora) },
+            { ResultadoAcceso.ObjetoDeshabilitado, u => u.Objeto.Deshabilitar() },
+            { ResultadoAcceso.NoVerificado, u => u.Con(nameof(u.Verificado), false) },
+            { ResultadoAcceso.PasswordNoVigente, u => u.Con(nameof(u.PasswordInicio), Ahora.AddSeconds(1)) },
+            { ResultadoAcceso.PasswordNoVigente, u => u.Con(nameof(u.PasswordFin), Ahora) },
+            { ResultadoAcceso.Permitido, u => u.Con(nameof(u.PasswordInicio), Ahora) },
+        };
 
     [Theory, MemberData(nameof(Casos), DisableDiscoveryEnumeration = true)]
     public void ComprobarAcceso_aplica_cada_regla(ResultadoAcceso esperado, Action<Usuario> cambio)
@@ -77,8 +78,10 @@ public class ReglasTests
     [InlineData("a b@example.com", null)]
     public void Email_se_normaliza_y_valida(string texto, string? esperado)
     {
-        if (esperado is null) Assert.Throws<DominioException>(() => Email.Crear(texto));
-        else Assert.Equal(esperado, Email.Crear(texto).Valor);
+        if (esperado is null)
+            Assert.Throws<DominioException>(() => Email.Crear(texto));
+        else
+            Assert.Equal(esperado, Email.Crear(texto).Valor);
     }
 
     [Theory]
@@ -90,8 +93,10 @@ public class ReglasTests
     [InlineData("a\nna", false)]
     public void NombreUsuario_se_valida(string texto, bool valido)
     {
-        if (valido) Assert.Equal(texto.Trim(), NombreUsuario.Crear(texto).Valor);
-        else Assert.Throws<DominioException>(() => NombreUsuario.Crear(texto));
+        if (valido)
+            Assert.Equal(texto.Trim(), NombreUsuario.Crear(texto).Valor);
+        else
+            Assert.Throws<DominioException>(() => NombreUsuario.Crear(texto));
     }
 
     [Fact]
@@ -114,7 +119,10 @@ public class ReglasTests
         usuario.Bloquear();
         Assert.NotEqual(sello, usuario.SecurityStamp);
         usuario.Desbloquear();
-        Assert.Equal((0, null, ResultadoAcceso.Permitido), (usuario.IntentosFallidos, usuario.BloqueadoHasta, usuario.ComprobarAcceso(Ahora)));
+        Assert.Equal(
+            (0, null, ResultadoAcceso.Permitido),
+            (usuario.IntentosFallidos, usuario.BloqueadoHasta, usuario.ComprobarAcceso(Ahora))
+        );
     }
 
     [Fact]
@@ -179,7 +187,15 @@ public class ReglasTests
     public void Cada_evento_de_auditoria_se_sella_con_el_anterior()
     {
         static string Sellar(string contenido) => Secretos.Hash("clave" + contenido);
-        var evento = new EventoAuditoria(TipoEvento.Acceso, Guid.NewGuid(), Ahora.AddTicks(7), "10.0.0.1", new string('x', 300), null, ResultadoAcceso.Permitido);
+        var evento = new EventoAuditoria(
+            TipoEvento.Acceso,
+            Guid.NewGuid(),
+            Ahora.AddTicks(7),
+            "10.0.0.1",
+            new string('x', 300),
+            null,
+            ResultadoAcceso.Permitido
+        );
         evento.Sellar(1, "previo", Sellar);
         Assert.Equal((0, 255), (evento.Fecha.Ticks % 10, evento.Dispositivo!.Length));
         Assert.True(evento.EsAutentico("previo", Sellar));
@@ -191,5 +207,6 @@ public class ReglasTests
     [InlineData("")]
     [InlineData("con espacio")]
     [InlineData("rol,otro")]
-    public void Un_rol_de_aplicacion_solo_admite_nombres_simples(string nombre) => Assert.Throws<DominioException>(() => new RolAplicacion("app", nombre));
+    public void Un_rol_de_aplicacion_solo_admite_nombres_simples(string nombre) =>
+        Assert.Throws<DominioException>(() => new RolAplicacion("app", nombre));
 }

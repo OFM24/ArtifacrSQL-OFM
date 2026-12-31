@@ -18,7 +18,12 @@ public interface ISeguridadRepository
     Task<int> CerrarSesionesAsync(Guid usuario, DateTime ahoraUtc, Guid? excepto = null, CancellationToken ct = default);
 
     /// <summary>Indica si el usuario tiene accesos anteriores y si alguno coincide en dispositivo o red.</summary>
-    Task<(bool HayAnteriores, bool Conocido)> ComprobarOrigenAsync(Guid usuario, Guid? dispositivo, string? red, CancellationToken ct = default);
+    Task<(bool HayAnteriores, bool Conocido)> ComprobarOrigenAsync(
+        Guid usuario,
+        Guid? dispositivo,
+        string? red,
+        CancellationToken ct = default
+    );
 
     Task<IReadOnlyList<Alerta>> UltimasAlertasAsync(Guid usuario, int cantidad, CancellationToken ct = default);
 

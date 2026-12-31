@@ -39,7 +39,10 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
         builder.Properties<DateTime>().HaveConversion<UtcConverter>();
         builder.Properties<NombreUsuario>().HaveConversion<NombreUsuarioConverter>().HaveMaxLength(NombreUsuario.LongitudMaxima);
         builder.Properties<Email>().HaveConversion<EmailConverter>().HaveMaxLength(Email.LongitudMaxima);
-        builder.Properties<IdentificadorFiscal>().HaveConversion<IdentificadorFiscalConverter>().HaveMaxLength(IdentificadorFiscal.LongitudMaxima);
+        builder
+            .Properties<IdentificadorFiscal>()
+            .HaveConversion<IdentificadorFiscalConverter>()
+            .HaveMaxLength(IdentificadorFiscal.LongitudMaxima);
         // Por su nombre: el número de un enum depende del orden en que se escribió.
         builder.Properties<CodigoRol>().HaveConversion<string>().HaveMaxLength(50);
         builder.Properties<Permiso>().HaveConversion<string>().HaveMaxLength(50);
@@ -182,10 +185,13 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
             e.Property(x => x.Descripcion).HasMaxLength(255);
             e.HasIndex(x => x.Codigo).IsUnique();
             e.HasIndex(x => x.Nombre).IsUnique();
-            e.HasMany(x => x.Permisos).WithMany().UsingEntity<RolPermiso>(
-                r => r.HasOne<PermisoRegistrado>().WithMany().HasForeignKey(x => x.PermisoGuid),
-                r => r.HasOne<Rol>().WithMany().HasForeignKey(x => x.RolGuid),
-                r => r.ToTable("roles_permisos").HasKey(x => new { x.RolGuid, x.PermisoGuid }));
+            e.HasMany(x => x.Permisos)
+                .WithMany()
+                .UsingEntity<RolPermiso>(
+                    r => r.HasOne<PermisoRegistrado>().WithMany().HasForeignKey(x => x.PermisoGuid),
+                    r => r.HasOne<Rol>().WithMany().HasForeignKey(x => x.RolGuid),
+                    r => r.ToTable("roles_permisos").HasKey(x => new { x.RolGuid, x.PermisoGuid })
+                );
         });
 
         model.Entity<PermisoRegistrado>(e =>
@@ -246,7 +252,13 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
             e.ToTable("accesos");
             e.HasKey(x => x.Guid);
             e.Property(x => x.Guid).ValueGeneratedNever();
-            e.HasIndex(x => new { x.UsuarioGuid, x.ObjetoGuid, x.RolGuid }).IsUnique();
+            e.HasIndex(x => new
+                {
+                    x.UsuarioGuid,
+                    x.ObjetoGuid,
+                    x.RolGuid,
+                })
+                .IsUnique();
             e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioGuid).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Objeto).WithMany().HasForeignKey(x => x.ObjetoGuid).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Rol).WithMany().HasForeignKey(x => x.RolGuid).OnDelete(DeleteBehavior.Restrict);
@@ -323,17 +335,24 @@ public class SsoDbContext(DbContextOptions<SsoDbContext> options) : DbContext(op
         var ahora = DateTime.UtcNow;
         foreach (var entrada in ChangeTracker.Entries<IFechable>())
         {
-            if (entrada.State == EntityState.Added) entrada.Property(nameof(IFechable.FechaCreado)).CurrentValue = ahora;
-            if (entrada.State is EntityState.Added or EntityState.Modified) entrada.Property(nameof(IFechable.FechaModificado)).CurrentValue = ahora;
+            if (entrada.State == EntityState.Added)
+                entrada.Property(nameof(IFechable.FechaCreado)).CurrentValue = ahora;
+            if (entrada.State is EntityState.Added or EntityState.Modified)
+                entrada.Property(nameof(IFechable.FechaModificado)).CurrentValue = ahora;
         }
     }
 
     /// <summary>MySQL no guarda la zona horaria: se escribe en UTC y se marca como UTC al leer.</summary>
-    private sealed class UtcConverter() : ValueConverter<DateTime, DateTime>(
-        v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
-        v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+    private sealed class UtcConverter()
+        : ValueConverter<DateTime, DateTime>(
+            v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
+            v => DateTime.SpecifyKind(v, DateTimeKind.Utc)
+        );
 
     private sealed class NombreUsuarioConverter() : ValueConverter<NombreUsuario, string>(v => v.Valor, v => NombreUsuario.Restaurar(v));
-    private sealed class IdentificadorFiscalConverter() : ValueConverter<IdentificadorFiscal, string>(v => v.Valor, v => IdentificadorFiscal.Restaurar(v));
+
+    private sealed class IdentificadorFiscalConverter()
+        : ValueConverter<IdentificadorFiscal, string>(v => v.Valor, v => IdentificadorFiscal.Restaurar(v));
+
     private sealed class EmailConverter() : ValueConverter<Email, string>(v => v.Valor, v => Email.Restaurar(v));
 }

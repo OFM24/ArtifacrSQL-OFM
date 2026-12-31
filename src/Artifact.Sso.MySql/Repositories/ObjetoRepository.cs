@@ -19,7 +19,8 @@ public class ObjetoRepository(SsoDbContext db) : IObjetoRepository
         return objeto;
     }
 
-    public Task<TipoObjeto> TipoAsync(Guid guid, CancellationToken ct = default) => db.TiposObjeto.Include(t => t.Padres).SingleAsync(t => t.Guid == guid, ct);
+    public Task<TipoObjeto> TipoAsync(Guid guid, CancellationToken ct = default) =>
+        db.TiposObjeto.Include(t => t.Padres).SingleAsync(t => t.Guid == guid, ct);
 
     public async Task<IAsyncDisposable> BloquearArbolAsync(CancellationToken ct = default)
     {
@@ -27,7 +28,8 @@ public class ObjetoRepository(SsoDbContext db) : IObjetoRepository
         await db.Database.OpenConnectionAsync(ct);
         try
         {
-            if (await EscalarAsync($"SELECT GET_LOCK({Bloqueo}, 10)", ct) != 1) throw new TimeoutException("Otra operación está moviendo ramas del árbol.");
+            if (await EscalarAsync($"SELECT GET_LOCK({Bloqueo}, 10)", ct) != 1)
+                throw new TimeoutException("Otra operación está moviendo ramas del árbol.");
         }
         catch
         {
@@ -53,7 +55,8 @@ public class ObjetoRepository(SsoDbContext db) : IObjetoRepository
             try
             {
                 // Si la conexión se ha roto, MySQL ya lo ha liberado.
-                if (bd.GetDbConnection().State == ConnectionState.Open) await repositorio.EscalarAsync($"SELECT RELEASE_LOCK({Bloqueo})", CancellationToken.None);
+                if (bd.GetDbConnection().State == ConnectionState.Open)
+                    await repositorio.EscalarAsync($"SELECT RELEASE_LOCK({Bloqueo})", CancellationToken.None);
             }
             finally
             {

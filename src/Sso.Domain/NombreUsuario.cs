@@ -13,8 +13,11 @@ public sealed partial record NombreUsuario
     public static NombreUsuario Crear(string texto)
     {
         var valor = texto.Trim();
-        return Formato().IsMatch(valor) ? new(valor) : throw new DominioException(
-            "El nombre de usuario debe tener entre 3 y 64 caracteres: letras sin acento, números, punto, guion o guion bajo.");
+        return Formato().IsMatch(valor)
+            ? new(valor)
+            : throw new DominioException(
+                "El nombre de usuario debe tener entre 3 y 64 caracteres: letras sin acento, números, punto, guion o guion bajo."
+            );
     }
 
     /// <inheritdoc cref="Email.Restaurar"/>

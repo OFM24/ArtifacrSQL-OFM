@@ -13,10 +13,16 @@ public class ProveedorSso
     /// <param name="empresa">Nulo para que valga para todos.</param>
     public ProveedorSso(TipoObjeto tipo, string nombre, string issuer, string? clientId, Objeto? empresa = null)
     {
-        if (!Uri.TryCreate(issuer, UriKind.Absolute, out var uri) || issuer.Length > IssuerMaximo || uri.Query.Length > 0 || uri.Fragment.Length > 0
-            || !(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
+        if (
+            !Uri.TryCreate(issuer, UriKind.Absolute, out var uri)
+            || issuer.Length > IssuerMaximo
+            || uri.Query.Length > 0
+            || uri.Fragment.Length > 0
+            || !(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback))
+        )
             throw new DominioException("El issuer debe ser una URL https sin parámetros.");
-        if (clientId?.Length > ClientIdMaximo) throw new DominioException($"El client_id admite hasta {ClientIdMaximo} caracteres.");
+        if (clientId?.Length > ClientIdMaximo)
+            throw new DominioException($"El client_id admite hasta {ClientIdMaximo} caracteres.");
         Objeto = new Objeto(tipo, nombre, empresa);
         (ObjetoGuid, Issuer, ClientId) = (Objeto.Guid, issuer, clientId);
     }
@@ -42,9 +48,18 @@ public class IdentidadSso
 
     public IdentidadSso(Objeto objeto, ProveedorSso proveedor, string subject, DateTime ahoraUtc)
     {
-        if (subject.Length is 0 or > SubjectMaximo) throw new DominioException($"El sub es obligatorio (máximo {SubjectMaximo} caracteres).");
-        if (!proveedor.AtiendeA(objeto)) throw new DominioException($"'{proveedor.Objeto.Nombre}' no está disponible para '{objeto.Nombre}'.");
-        (Objeto, ObjetoGuid, Proveedor, ProveedorGuid, Subject, FechaVinculo) = (objeto, objeto.Guid, proveedor, proveedor.Guid, subject, ahoraUtc);
+        if (subject.Length is 0 or > SubjectMaximo)
+            throw new DominioException($"El sub es obligatorio (máximo {SubjectMaximo} caracteres).");
+        if (!proveedor.AtiendeA(objeto))
+            throw new DominioException($"'{proveedor.Objeto.Nombre}' no está disponible para '{objeto.Nombre}'.");
+        (Objeto, ObjetoGuid, Proveedor, ProveedorGuid, Subject, FechaVinculo) = (
+            objeto,
+            objeto.Guid,
+            proveedor,
+            proveedor.Guid,
+            subject,
+            ahoraUtc
+        );
     }
 
     public Guid Guid { get; private set; } = Guid.CreateVersion7();
@@ -71,7 +86,14 @@ public class TokenSso
     {
         ArgumentException.ThrowIfNullOrEmpty(valor);
         Vigencia.Comprobar(emitidoUtc, expiraUtc);
-        (Identidad, IdentidadGuid, Tipo, Hash, Emitido, Expira) = (identidad, identidad.Guid, tipo, Secretos.Hash(valor), emitidoUtc, expiraUtc);
+        (Identidad, IdentidadGuid, Tipo, Hash, Emitido, Expira) = (
+            identidad,
+            identidad.Guid,
+            tipo,
+            Secretos.Hash(valor),
+            emitidoUtc,
+            expiraUtc
+        );
     }
 
     public Guid Guid { get; private set; } = Guid.CreateVersion7();
@@ -84,6 +106,7 @@ public class TokenSso
     public DateTime? RevocadoEn { get; private set; }
 
     public bool EsValido(DateTime ahoraUtc) => RevocadoEn is null && Vigencia.Incluye(Emitido, Expira, ahoraUtc) && Identidad.EsValida;
+
     public void Revocar(DateTime ahoraUtc) => RevocadoEn ??= ahoraUtc;
 }
 
@@ -91,5 +114,5 @@ public enum TipoTokenSso
 {
     Acceso = 1,
     Refresco = 2,
-    Identidad = 3
+    Identidad = 3,
 }

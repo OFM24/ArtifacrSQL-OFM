@@ -12,6 +12,7 @@ namespace Artifact.Sso.MySql.Tests;
 public class OrganizacionTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
 {
     private static string Id() => Guid.NewGuid().ToString("N")[..12];
+
     private Task<Empresa> EmpresaAsync(Empresa? matriz = null, string? fiscal = null) =>
         bd.GuardarAsync(new Empresa(TipoEmpresa, "Empresa " + Id(), fiscal is null ? null : IdentificadorFiscal.Crear(fiscal), matriz));
 
@@ -19,11 +20,22 @@ public class OrganizacionTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
     public async Task Los_catalogos_de_los_scripts_coinciden_con_el_codigo()
     {
         await using var db = bd.CrearContexto();
-        Assert.Equal(Tipos.Select(t => (t.Guid, t.Codigo, t.PuedeSerRaiz, string.Join(',', t.Padres.Select(p => p.PadreGuid).Order()))),
-            (await db.TiposObjeto.Include(t => t.Padres).OrderBy(t => t.Guid).ToListAsync()).Select(t => (t.Guid, t.Codigo, t.PuedeSerRaiz, string.Join(',', t.Padres.Select(p => p.PadreGuid).Order()))));
-        Assert.Equal(Permisos.Select(p => (p.Guid, p.Codigo)), (await db.Permisos.OrderBy(p => p.Guid).ToListAsync()).Select(p => (p.Guid, p.Codigo)));
-        Assert.Equal(Roles.Select(r => (r.Guid, r.Codigo, r.EsGlobal, string.Join(',', r.Permisos.Select(p => p.Codigo).Order()))),
-            (await new UsuarioRepository(db).RolesAsync()).Select(r => (r.Guid, r.Codigo, r.EsGlobal, string.Join(',', r.Permisos.Select(p => p.Codigo).Order()))));
+        Assert.Equal(
+            Tipos.Select(t => (t.Guid, t.Codigo, t.PuedeSerRaiz, string.Join(',', t.Padres.Select(p => p.PadreGuid).Order()))),
+            (await db.TiposObjeto.Include(t => t.Padres).OrderBy(t => t.Guid).ToListAsync()).Select(t =>
+                (t.Guid, t.Codigo, t.PuedeSerRaiz, string.Join(',', t.Padres.Select(p => p.PadreGuid).Order()))
+            )
+        );
+        Assert.Equal(
+            Permisos.Select(p => (p.Guid, p.Codigo)),
+            (await db.Permisos.OrderBy(p => p.Guid).ToListAsync()).Select(p => (p.Guid, p.Codigo))
+        );
+        Assert.Equal(
+            Roles.Select(r => (r.Guid, r.Codigo, r.EsGlobal, string.Join(',', r.Permisos.Select(p => p.Codigo).Order()))),
+            (await new UsuarioRepository(db).RolesAsync()).Select(r =>
+                (r.Guid, r.Codigo, r.EsGlobal, string.Join(',', r.Permisos.Select(p => p.Codigo).Order()))
+            )
+        );
         Assert.Equal(Enum.GetValues<CodigoRol>().Order(), Roles.Select(r => r.Codigo).Order());
     }
 
@@ -67,7 +79,10 @@ public class OrganizacionTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
     {
         var (una, otra) = (await EmpresaAsync(), await EmpresaAsync());
         var hija = await EmpresaAsync(una);
-        var (dentro, fuera) = (await bd.GuardarAsync(NuevoUsuario("u" + Id(), en: hija.Objeto)), await bd.GuardarAsync(NuevoUsuario("u" + Id(), en: otra.Objeto)));
+        var (dentro, fuera) = (
+            await bd.GuardarAsync(NuevoUsuario("u" + Id(), en: hija.Objeto)),
+            await bd.GuardarAsync(NuevoUsuario("u" + Id(), en: otra.Objeto))
+        );
         await using var db = bd.CrearContexto();
         var (usuarios, empresas) = (new UsuarioRepository(db), new EmpresaRepository(db));
         Assert.Equal([dentro.Guid], (await usuarios.ListarAsync(null, 50, [una.ObjetoGuid])).Select(u => u.Guid));
@@ -93,8 +108,14 @@ public class OrganizacionTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
                 await using var bloqueo = await new ObjetoRepository(db).BloquearArbolAsync();
                 var (empresa, matriz) = (await empresas.ObtenerAsync(que), await empresas.ObtenerAsync(bajo));
                 await Task.Delay(20);
-                try { empresa!.CambiarMatriz(matriz); }
-                catch (DominioException) { return false; }
+                try
+                {
+                    empresa!.CambiarMatriz(matriz);
+                }
+                catch (DominioException)
+                {
+                    return false;
+                }
                 await empresas.GuardarAsync();
                 return true;
             }
@@ -112,7 +133,13 @@ public class OrganizacionTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         await Assert.ThrowsAsync<MySqlException>(() => db.Objetos.Where(o => o.Guid == matriz.ObjetoGuid).ExecuteDeleteAsync());
 
         var empresas = new EmpresaRepository(db);
-        empresas.Agregar(new Empresa(await new ObjetoRepository(db).TipoAsync(TiposObjeto.Empresa), "Otra", IdentificadorFiscal.Crear(fiscal.ToLowerInvariant())));
+        empresas.Agregar(
+            new Empresa(
+                await new ObjetoRepository(db).TipoAsync(TiposObjeto.Empresa),
+                "Otra",
+                IdentificadorFiscal.Crear(fiscal.ToLowerInvariant())
+            )
+        );
         await Assert.ThrowsAsync<IdentificadorFiscalDuplicadoException>(() => empresas.GuardarAsync());
     }
 
@@ -200,10 +227,16 @@ public class OrganizacionTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
         }
         try
         {
-            var anteriores = DeployChanges.To.MySqlDatabase(cadena.ConnectionString)
-                .WithScriptsEmbeddedInAssembly(typeof(DataBaseInitializer).Assembly, n => n.EndsWith(".sql") && string.CompareOrdinal(n.Split("Scripts.")[1], "009") < 0).Build().PerformUpgrade();
+            var anteriores = DeployChanges
+                .To.MySqlDatabase(cadena.ConnectionString)
+                .WithScriptsEmbeddedInAssembly(typeof(DataBaseInitializer).Assembly, n =>
+                    n.EndsWith(".sql") && string.CompareOrdinal(n.Split("Scripts.")[1], "009") < 0
+                )
+                .Build()
+                .PerformUpgrade();
             Assert.True(anteriores.Successful);
-            await db.Database.ExecuteSqlRawAsync("""
+            await db.Database.ExecuteSqlRawAsync(
+                """
                 INSERT INTO objetos (Id, Guid, Tipo, Empresa, Sistema, Enabled, Validated, FechaCreado, FechaModificado) VALUES
                   (1, UUID(), 1, 'SSO', 'SSO', 1, 1, NOW(), NOW()), (2, UUID(), 1, 'Acme', 'SSO', 1, 1, NOW(), NOW()), (3, UUID(), 1, 'ACME ', 'SSO', 0, 1, NOW(), NOW()),
                   (4, UUID(), 1, 'Ajena', 'SSO', 1, 0, NOW(), NOW()), (5, UUID(), 3, 'Acme', 'Pantalla', 1, 0, NOW(), NOW());
@@ -211,22 +244,36 @@ public class OrganizacionTests(MySqlFixture bd) : IClassFixture<MySqlFixture>
                   SELECT UUID(), CONCAT('u', Id), CONCAT('u', Id, '@example.com'), 'h', '2026-01-01', '2036-01-01', Id, IF(Id = 1, 1, 2), Id <> 4, UUID(), NOW(), NOW() FROM objetos WHERE Tipo = 1;
                 UPDATE objetos SET OwnerGuid = (SELECT Guid FROM usuarios WHERE ObjectId = 2) WHERE Id = 5;
                 INSERT INTO OpenIddictApplications (Id, ClientId, DisplayName) VALUES ('1', 'web', 'Web'), ('2', 'crm', NULL);
-                """);
+                """
+            );
             Assert.Equal(2, new DataBaseInitializer(cadena.ConnectionString).Aplicar().Count);
 
             var usuarios = new UsuarioRepository(db);
-            var (admin, activo, deshabilitado, pendiente) = ((await usuarios.BuscarPorLoginAsync("u1"))!, (await usuarios.BuscarPorLoginAsync("u2"))!, (await usuarios.BuscarPorLoginAsync("u3"))!, (await usuarios.BuscarPorLoginAsync("u4"))!);
+            var (admin, activo, deshabilitado, pendiente) = (
+                (await usuarios.BuscarPorLoginAsync("u1"))!,
+                (await usuarios.BuscarPorLoginAsync("u2"))!,
+                (await usuarios.BuscarPorLoginAsync("u3"))!,
+                (await usuarios.BuscarPorLoginAsync("u4"))!
+            );
             Assert.Equal((CodigoRol.Admin, CodigoRol.Usuario), (admin.Rol.Codigo, activo.Rol.Codigo));
             Assert.True(admin.Rol.Concede(Permiso.GestionarSso));
             Assert.Equal(["SSO", "Acme"], new[] { admin, activo }.Select(u => u.Objeto.EmpresaMasCercana!.Nombre));
             Assert.Equal(activo.Objeto.PadreGuid, deshabilitado.Objeto.PadreGuid); // Se comparan sin mayúsculas ni espacios finales.
-            Assert.Equal((ResultadoAcceso.Permitido, ResultadoAcceso.ObjetoDeshabilitado), (activo.ComprobarAcceso(DateTime.UtcNow), deshabilitado.ComprobarAcceso(DateTime.UtcNow)));
+            Assert.Equal(
+                (ResultadoAcceso.Permitido, ResultadoAcceso.ObjetoDeshabilitado),
+                (activo.ComprobarAcceso(DateTime.UtcNow), deshabilitado.ComprobarAcceso(DateTime.UtcNow))
+            );
             Assert.Equal((null, "Ajena"), (pendiente.Objeto.PadreGuid, pendiente.EmpresaSolicitada)); // Sin verificar, solo es lo que él dijo.
 
             var empresas = await new EmpresaRepository(db).ListarAsync();
             Assert.Equal(["Acme", "SSO"], empresas.Select(e => e.RazonSocial).Order());
             foreach (var empresa in empresas)
-                Assert.Equal(["crm", "web"], (await new AplicacionRepository(db).DisponiblesAsync(empresa.Guid, DateTime.UtcNow.AddMinutes(1))).Select(a => a.ClientId!).Order());
+                Assert.Equal(
+                    ["crm", "web"],
+                    (await new AplicacionRepository(db).DisponiblesAsync(empresa.Guid, DateTime.UtcNow.AddMinutes(1)))
+                        .Select(a => a.ClientId!)
+                        .Order()
+                );
             var recurso = await db.Objetos.SingleAsync(o => o.TipoGuid == TiposObjeto.Recurso);
             Assert.Equal((activo.Objeto.PadreGuid, "Pantalla", activo.Guid), (recurso.PadreGuid, recurso.Nombre, recurso.OwnerGuid));
         }
