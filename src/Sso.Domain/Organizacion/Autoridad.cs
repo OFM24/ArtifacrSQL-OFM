@@ -15,6 +15,10 @@ public class Autoridad
 
     public Usuario Usuario { get; }
 
+    /// <summary>Puede administrar algo, por su rol o por un acceso vigente. Es a quien se le puede exigir segundo factor.</summary>
+    /// <remarks>El rol cuenta aunque aún no tenga empresa: empezaría a valer con la sesión ya abierta.</remarks>
+    public bool Administra => Usuario.Rol.Administra || _ambitos.Any(a => a.Rol.Administra);
+
     /// <summary>Lo tiene sobre algo, aunque no sea sobre todo.</summary>
     public bool Tiene(Permiso permiso) => EsGlobal(permiso) || _ambitos.Any(a => a.Rol.Concede(permiso));
 

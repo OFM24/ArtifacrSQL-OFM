@@ -81,6 +81,18 @@ public class OrganizacionTests
     private static Autoridad De(Usuario usuario, params Acceso[] accesos) => new(usuario, accesos, Ahora);
 
     [Fact]
+    public void Administra_quien_tiene_permisos_por_su_rol_o_por_un_acceso_vigente()
+    {
+        var ana = NuevoUsuario("ana", RolUsuario, _logistica.Objeto);
+        Acceso Acceso(DateTime desde, DateTime? hasta) => new(ana.Guid, _sur.Objeto, RolAdminEmpresa, desde, hasta);
+        Assert.False(De(ana).Administra);
+        Assert.True(De(ana, Acceso(Ahora, null)).Administra);
+        Assert.False(De(ana, Acceso(Ahora.AddDays(-2), Ahora)).Administra);
+        Assert.True(De(NuevoUsuario("root", RolAdmin)).Administra);
+        Assert.True(De(NuevoUsuario("jefe", RolAdminEmpresa)).Administra); // Aún sin empresa.
+    }
+
+    [Fact]
     public void El_rol_vale_en_la_empresa_del_usuario_y_su_rama_salvo_que_sea_global()
     {
         var jefe = De(NuevoUsuario("jefe", RolAdminEmpresa, _sur.Objeto));

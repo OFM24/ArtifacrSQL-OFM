@@ -203,7 +203,7 @@ public enum ResultadoAcceso
     MfaRequerido = 7,
     MfaInvalido = 8,
 
-    /// <summary>El rol exige un segundo factor y el usuario aún no lo ha configurado.</summary>
+    /// <summary>Administra algo, lo que exige un segundo factor, y el usuario aún no lo ha configurado.</summary>
     MfaPorActivar = 9,
 
     /// <summary>La empresa del usuario no tiene asignada la aplicación.</summary>

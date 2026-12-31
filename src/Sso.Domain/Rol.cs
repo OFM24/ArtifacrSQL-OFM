@@ -24,7 +24,7 @@ public class Rol
     public bool EsGlobal { get; private set; }
     public IReadOnlyCollection<PermisoRegistrado> Permisos => _permisos;
 
-    /// <summary>Permite administrar algo.</summary>
+    /// <summary>Permite administrar algo. Para saber si lo hace un usuario, <see cref="Organizacion.Autoridad.Administra"/>: también cuentan sus accesos.</summary>
     public bool Administra => _permisos.Count > 0;
 
     /// <summary>Los permisos sin empresa a la que limitarlos solo cuentan en un rol global, aunque la tabla los asigne a otro.</summary>
